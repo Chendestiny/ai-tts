@@ -2,13 +2,14 @@
 
 # ai-tts
 
-*A local GPT-SoVITS v2ProPlus TTS toolkit: runs on AMD GPUs without CUDA via CPU inference, zero-shot voice cloning for any character, one command to synthesize speech*
+*A GPT-SoVITS v2ProPlus TTS toolkit — local or on GPU cloud: runs on AMD GPUs without CUDA via CPU inference, **and supports NVIDIA CUDA acceleration** (RTF≈1 on GPU); zero-shot voice cloning for any character, one command to synthesize speech*
 
 [中文](README.md) · [docs/](docs/README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![CPU first](https://img.shields.io/badge/CPU-first-brightgreen.svg)](docs/02-实测报告.md)
+[![CUDA supported](https://img.shields.io/badge/CUDA-supported-76B900.svg)](docs/07-算力云GPU部署与TTS推理.md)
 [![python ≥3.11](https://img.shields.io/badge/python-%E2%89%A53.11-blue.svg)](requirements-cpu.txt)
 
 ![ai-tts: say.cmd terminal output and the 5-second Bubu sample waveform](docs/images/banner.png)
@@ -34,6 +35,7 @@
 - **Auto-discovery**: drop reference audio into `voices\<name>\` (put `ref.txt` next to it with the exact transcript) and `say.cmd <name> "text"` works without touching code; without a transcript, Whisper transcribes it automatically (minor typos possible).
 - **Timing** (CPU): 2.7 s clip ≈ 17 s; 4 s ≈ 30 s; 7–9 s ≈ 45–100 s; 15 s ≈ 90–330 s (load-dependent) — let the command finish; don't kill it midway.
 - ⚠️ **Don't use `bench_tts.py` defaults for voices**: the default `--ref` is Xiaoyi and the default `--outdir` is `test\out`. See [voices/README.md](voices/README.md).
+- 🚀 **NVIDIA CUDA / GPU**: `bench_tts.py --device cuda` runs on an NVIDIA card (local CUDA environment, or the same GPT-SoVITS deployed on a GPU cloud instance — measured RTF≈1 vs. ≈6.5 on CPU). Deployment and commands: [docs/07](docs/07-算力云GPU部署与TTS推理.md) (Chinese). `say.cmd` stays CPU-only; on GPU call `bench_tts.py --device cuda` directly.
 
 | Voice | Source (read-only) | Output |
 |---|---|---|
@@ -91,6 +93,7 @@ $env:PYTHONIOENCODING = "utf-8"
 | [docs/04-DirectML补丁与排错.md](docs/04-DirectML补丁与排错.md) | [Backup · troubleshooting] 5 monkeypatches to run upstream code on AMD, error reference |
 | [docs/05-选型与硬件建议.md](docs/05-选型与硬件建议.md) | Cloud API comparison, model selection, used-GPU advice |
 | [docs/06-干音制作指南.md](docs/06-干音制作指南.md) | Recording specs, local transcoding, recording/extraction workflow, licensing red lines |
+| [docs/07-算力云GPU部署与TTS推理.md](docs/07-算力云GPU部署与TTS推理.md) | **Cloud GPU route** (AutoDL instance deployment, `bench_tts.py --device cuda`, RTF≈1, pitfalls) |
 | [voices/](voices/README.md) | **Sources (tracked)**: `voices/` holds reference audio only; `output/` is the local output folder (empty-directory placeholder `.gitkeep` is tracked, generated clips are untracked) |
 
 ## Benchmarks
@@ -99,15 +102,16 @@ $env:PYTHONIOENCODING = "utf-8"
 |---|---|---|---|---|---|
 | Real human reference | **CPU (`.venv`)** ✅ | **79.8 s** | 17.66 s | **4.5** | Whisper transcript exact → default route |
 | Same | DirectML (`.venv-dml`) ⚠️ | 144.1 s | 16.30 s | 8.8 | **High-frequency artifacts → backup only** |
+| Same | **GPU CUDA** (RTX 3080 Ti 12GB, GPU cloud instance) ✅ | 15.6 s (load 4.7 s + synth 10.9 s) | 9.98 s | **1.09** | `bench_tts.py --device cuda`; ~6× faster than CPU, see [docs/07](docs/07-算力云GPU部署与TTS推理.md) |
 
 - The bottleneck is autoregressive GPT semantic-token decoding; there is no usable DirectML community fork, so DML runs upstream code + `torch-directml` + 5 monkeypatches (`test/bench_tts.py`).
-- Both routes are offline batch only, not real-time. Full data in [docs/02](docs/02-实测报告.md) (Chinese).
+- All routes above are offline batch only, not real-time. Full data in [docs/02](docs/02-实测报告.md) (Chinese); GPU (CUDA) route in [docs/07](docs/07-算力云GPU部署与TTS推理.md).
 
 ## Layout
 
 ```
 ai-tts/
-├── docs/                         # Docs 01–06 (start with docs/README.md)
+├── docs/                         # Docs 01–07 (start with docs/README.md)
 ├── voices/                       # Sources (read-only): yier / bubu + voices.json registry
 ├── output/                       # Local output folder (empty-directory placeholder .gitkeep tracked; generated clips untracked; say.cmd writes bubu/, yier/ ... here)
 ├── say.cmd                       # Entry point: say.cmd 一二 "..." → test\say.py

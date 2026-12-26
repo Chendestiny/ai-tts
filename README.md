@@ -2,13 +2,14 @@
 
 # ai-tts
 
-*GPT-SoVITS v2ProPlus 本地 TTS 工具链：AMD 显卡无 CUDA 也能跑，CPU 推理、零样本克隆任意角色，一条命令出语音*
+*GPT-SoVITS v2ProPlus 本地 / 云端 TTS 工具链：AMD 显卡无 CUDA 也能跑（CPU 首选），**也支持 NVIDIA CUDA 加速**（GPU 实测 RTF≈1）；零样本克隆任意角色，一条命令出语音*
 
 [English](README.en.md) · [docs/](docs/README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![CPU 首选](https://img.shields.io/badge/CPU-%E9%A6%96%E9%80%89-brightgreen.svg)](docs/02-实测报告.md)
+[![CUDA 支持](https://img.shields.io/badge/CUDA-supported-76B900.svg)](docs/07-算力云GPU部署与TTS推理.md)
 [![python ≥3.11](https://img.shields.io/badge/python-%E2%89%A53.11-blue.svg)](requirements-cpu.txt)
 
 ![ai-tts：say.cmd 生成角色语音的终端输出与布布 5 秒样例波形](docs/images/banner.png)
@@ -34,6 +35,7 @@
 - **新角色自动发现**：参考音放进 `voices\<名字>\`（建议同目录放 `ref.txt` 写参考音里那句话）→ `say.cmd <名字> "文本"` 直接可用，不用改代码；没给参考文本时自动 Whisper 转写（个别字可能不准）。
 - **耗时**（CPU）：2.7 s 短句 ≈ 17 s；4 s ≈ 30 s；7–9 s ≈ 45–100 s；15 s ≈ 90–330 s（随负载波动）——命令要等它跑完，别中途杀进程。
 - ⚠️ **不要拿 `bench_tts.py` 默认值合成角色语音**：默认 `--ref` 是晓伊、默认 `--outdir` 是 `test\out`。约定详见 [voices/README.md](voices/README.md)。
+- 🚀 **支持 CUDA / 要用 GPU**：`bench_tts.py --device cuda` 在 NVIDIA 显卡上跑（本机 CUDA 环境，或把同一套 GPT-SoVITS 放到 GPU 算力云——实测 RTF≈1，本机 CPU ≈6.5），部署与命令见 [docs/07](docs/07-算力云GPU部署与TTS推理.md)。`say.cmd` 只走本机 CPU，GPU 上要直接调 `bench_tts.py --device cuda`。
 
 | 角色 | 音源（只读） | 成品输出 |
 |---|---|---|
@@ -91,6 +93,7 @@ $env:PYTHONIOENCODING = "utf-8"
 | [docs/04-DirectML补丁与排错.md](docs/04-DirectML补丁与排错.md) | 【备用 · 排错参考】A 卡 5 处 monkeypatch 原理、报错对照 |
 | [docs/05-选型与硬件建议.md](docs/05-选型与硬件建议.md) | 云 API 对比、三选一调研、二手显卡建议 |
 | [docs/06-干音制作指南.md](docs/06-干音制作指南.md) | 干音规格、本机转码、录音/提取流程、授权红线 |
+| [docs/07-算力云GPU部署与TTS推理.md](docs/07-算力云GPU部署与TTS推理.md) | **算力云 GPU 跑同一套 ai-tts**（AutoDL 实例部署、`bench_tts.py --device cuda`、RTF≈1、踩坑） |
 | [voices/](voices/README.md) | **音源（入库）**：`voices/` 只放参考音；`output/` 是本地合成成品目录（仓库保留空目录占位 `.gitkeep`，生成内容不入库） |
 
 ## 实测结论
@@ -99,15 +102,16 @@ $env:PYTHONIOENCODING = "utf-8"
 |---|---|---|---|---|---|
 | 真实人声参考音 | **CPU（`.venv`）** ✅ | **79.8 s** | 17.66 s | **4.5** | Whisper 一字不差 → 默认路线 |
 | 同上 | DirectML（`.venv-dml`） ⚠️ | 144.1 s | 16.30 s | 8.8 | **高频伪影 → 备用，不作成品** |
+| 同上 | **GPU CUDA**（RTX 3080 Ti 12GB，GPU 云实例） ✅ | 15.6 s（加载 4.7 s + 合成 10.9 s） | 9.98 s | **1.09** | `bench_tts.py --device cuda`；比 CPU 快约 6×，见 [docs/07](docs/07-算力云GPU部署与TTS推理.md) |
 
 - 瓶颈在 GPT 语义 Token 自回归解码；没有可用的 DirectML 社区分支，DML 靠官方代码 + `torch-directml` + 5 处 monkeypatch（`test/bench_tts.py`）。
-- 两条路线都只适合离线批量，不能实时。历史数据见 [docs/02](docs/02-实测报告.md)。
+- 上述路线都只适合离线批量，不能实时。历史数据见 [docs/02](docs/02-实测报告.md)；GPU（CUDA）路线见 [docs/07](docs/07-算力云GPU部署与TTS推理.md)。
 
 ## 目录结构
 
 ```
 ai-tts/
-├── docs/                         # 01–06 文档（先看 docs/README.md）
+├── docs/                         # 01–07 文档（先看 docs/README.md）
 ├── voices/                       # 音源（只读）：yier / bubu + voices.json 角色登记表
 ├── output/                       # 本地合成成品目录（仓库保留空目录占位 .gitkeep，生成内容不入库；say.cmd 自动写入 bubu/、yier/ …）
 ├── say.cmd                       # 【入口】say.cmd 一二 "……" → test\say.py
