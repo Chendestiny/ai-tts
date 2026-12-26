@@ -1,0 +1,19 @@
+{
+  "_readme": "角色音源登记表：根目录 say.cmd <角色> \"文本\"（如 say.cmd 一二 \"……\"）读这里的 ref（相对 voices/ 的路径）+ ref_text；没登记的 voices/<名字>/ 目录会被 say.py 自动发现。音源只读；成品写 output/<key>/。",
+  "voices": {
+    "yier": {
+      "display_name": "一二",
+      "ref": "yier/yier_self_introduction.wav",
+      "ref_text": "大家好，我叫一二。听说大家都在问我，为什么叫一二？下面我来介绍一下我的来历吧。",
+      "lang": "zh",
+      "note": "第三方 IP 角色（原作者 黄小B），仅个人学习/试听"
+    },
+    "bubu": {
+      "display_name": "布布",
+      "ref": "bubu/bubu_self_introduction.wav",
+      "ref_text": "大家好，我叫布布，上个视频，第二宝做了自我介绍，我也给大家做个自我介绍吧。",
+      "lang": "zh",
+      "note": "第三方 IP 角色（原作者 黄小B），仅个人学习/试听"
+    }
+  }
+}

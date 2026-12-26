@@ -1,0 +1,56 @@
+# ============================================================================
+# 本仓库 git 只放项目自己的东西：脚本 / 文档 / voices 音源（合计约 2 MB）
+# 下面这些「能跑起来但很大 / 可重建」的东西一律不入库，
+# 获取方式见 README「📦 依赖与模型下载（不在 git 里，像装依赖一样装）」与 docs/03。
+# ============================================================================
+
+# ---- 第三方依赖：GPT-SoVITS 官方源码 + 两个 venv + 预训练模型 + G2PW/前端资源 ----
+# （setup_cpu.ps1 首次运行会 git clone 官方仓库并 checkout 到固定 commit；模型由 download_models.ps1 下）
+GPT-SoVITS/
+
+# ---- Python 缓存 / 虚拟环境（防仓库根目录出现） ----
+.venv/
+.venv-dml/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# ---- 模型权重 / 词典缓存 / 压缩包（任何位置都不入库） ----
+*.pth
+*.ckpt
+*.pth.tar
+*.safetensors
+*.onnx
+*.pickle
+*.zip
+*.tar.gz
+*.7z
+
+# ---- 测试输出与缓存（可重新生成） ----
+# test/out/ 是 bench_tts 默认输出（旧 CPU/DML 基准，可重跑）
+# test/whisper_models/ 是 test/asr.py 的 faster-whisper 模型缓存（首次用时自动下）
+test/out/
+test/whisper_models/
+tmp/
+*.tmp
+*.bak
+*.swp
+
+# ---- 合成成品：output/ 仅保留空目录占位 .gitkeep，生成内容不入库（say.cmd / bench_tts.py 自动写入） ----
+output/*
+!output/.gitkeep
+
+# ---- 运行日志 ----
+*.log
+
+# ---- 调研留档：DirectML 社区项目克隆（TODO 桩，仅参考） ----
+voiceforge-ai/
+
+# ---- 系统 / 编辑器 ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.claude/
+.cursor/

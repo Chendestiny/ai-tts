@@ -1,0 +1,39 @@
+{
+  "voice_name": "yier",
+  "display_name": "一二",
+  "kind": "零样本 demo（CPU）· 第三方 IP 参考音",
+  "created_at": "2026-12-26",
+  "model": "GPT-SoVITS v2ProPlus（v2ProPlus 底模：s1v3.ckpt + s2Gv2ProPlus.pth）",
+  "device": "cpu（GPT-SoVITS/.venv，torch 2.8.0+cpu）",
+  "seed": 42,
+  "source": {
+    "repo": "https://github.com/Boxjod/box2audio-0",
+    "file": "assets/audio/yier_self_introduction.wav",
+    "repo_license": "MIT（仅代码；角色 IP 归原作者 黄小B，音频版权不随 MIT 授权）"
+  },
+  "reference": {
+    "file": "yier_self_introduction.wav",
+    "duration_s": 7.30,
+    "sample_rate": 24000,
+    "channels": 1,
+    "bit_depth": 16,
+    "peak_dbfs": -0.4,
+    "rms_dbfs": -11.1,
+    "text": "大家好，我叫一二。听说大家都在问我，为什么叫一二？下面我来介绍一下我的来历吧。"
+  },
+  "output": {
+    "file": "yier-demo-cpu.wav",
+    "duration_s": 7.78,
+    "load_s": 3.99,
+    "synth_s": 44.59,
+    "rtf": 5.73,
+    "sample_rate": 32000,
+    "channels": 1,
+    "bit_depth": 16,
+    "loudness": "峰值归一化到 -1 dBFS（原始峰值 -0.8 dBFS，RMS -13.3 dBFS）"
+  },
+  "target_text": "你好呀，今天也要元气满满的哦！不管遇到什么困难，我都会一直陪着你的。",
+  "asr_check": "Whisper-small 回听与目标文本一致（输出为繁体字）",
+  "notes": "参考文本取自上游 app.py 的 PRESET_VOICES（非 ASR 听写）。上游是 F5-TTS 项目，这里仅取其参考音走本仓库 GPT-SoVITS CPU 零样本。",
+  "license_note": "一二布布角色 IP 归原作者黄小B 所有；本目录音频仅用于个人学习/试听，不商用、不公开分发。"
+}
