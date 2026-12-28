@@ -2,19 +2,19 @@
 
 # ai-tts
 
-*GPT-SoVITS v2ProPlus TTS 工具链：**GPU / CUDA 优先**（NVIDIA 显卡实测 RTF≈1），没有 N 卡也能跑（CPU 推理，AMD 显卡可用）；零样本克隆任意角色，一条命令出语音*
+*GPT-SoVITS v2ProPlus 语音工具链：CPU / CUDA 推理、零样本角色音色、CPU/GPU 微调，统一入口一条命令出语音*
 
 [English](README.en.md) · [docs/](docs/README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-[![GPU / CUDA](https://img.shields.io/badge/GPU-CUDA-76B900.svg)](docs/07-GPU部署与TTS推理.md)
-[![CPU 可用](https://img.shields.io/badge/CPU-%E5%8F%AF%E7%94%A8-brightgreen.svg)](docs/02-实测报告.md)
+[![GPU / CUDA](https://img.shields.io/badge/GPU-CUDA-76B900.svg)](docs/02-GPU推理.md)
+[![CPU 可用](https://img.shields.io/badge/CPU-%E5%8F%AF%E7%94%A8-brightgreen.svg)](docs/01-CPU推理.md)
 [![python ≥3.11](https://img.shields.io/badge/python-%E2%89%A53.11-blue.svg)](requirements-cpu.txt)
 
 ![ai-tts：say.cmd 生成角色语音的终端输出与布布 5 秒样例波形](docs/images/banner.png)
 
-[快速开始](#快速开始) · [依赖与模型下载](#依赖与模型下载) · [实测结论](#实测结论) · [目录结构](#目录结构) · [许可](#许可)
+[快速开始](#快速开始) · [统一入口](#统一入口) · [依赖与模型下载](#依赖与模型下载) · [微调训练](#微调训练) · [实测结论](#实测结论) · [文档](#文档) · [目录结构](#目录结构) · [许可](#许可)
 
 </div>
 
@@ -22,120 +22,131 @@
 
 ## 快速开始
 
-**先选路线**（实测见[实测结论](#实测结论)）：
-
-| 路线 | 需要 | 实测 RTF | 怎么跑 |
+| 路线 | 需要 | 怎么跑 | 说明 |
 |---|---|---|---|
-| **GPU / CUDA** ✅ 优先 | 任意 NVIDIA 显卡（本机，或租一台 GPU 实例） | **≈1**（RTX 3080 Ti） | `bench_tts.py --device cuda`，部署与命令见 [docs/07](docs/07-GPU部署与TTS推理.md) |
-| **CPU** ✅ 没有 N 卡时 | 任意 CPU（含 AMD 显卡无 CUDA） | 4.5–6.5 | `say.cmd 一二 "……"`（本机默认，见下） |
-| DirectML ⚠️ 备用 | AMD 显卡 | 8.8 | 有高频伪影，不作成品，见 [docs/02](docs/02-实测报告.md) 第六节 |
+| **GPU / CUDA**（优先） | NVIDIA 显卡，或租用的 GPU 实例 | `.\setup_gpu.ps1` → `.\download_models.ps1` → `.\say.cmd --device cuda 一二 "你好"` | 实测 RTF≈1.1，见 [docs/02](docs/02-GPU推理.md) |
+| **CPU**（兜底） | 任意 CPU（含 AMD 显卡无 CUDA） | `.\setup_cpu.ps1` → `.\download_models.ps1` → `.\say.cmd 一二 "你好"` | 干净无伪影；RTF≈4.5–6.5，见 [docs/01](docs/01-CPU推理.md) |
+| DirectML（备用） | AMD 显卡 | `.\setup_dml.ps1`，然后 `bench_tts.py --device dml` | 真实干音有高频伪影，不作成品，见 [docs/06](docs/06-DirectML备用与排错.md) |
 
-### GPU / CUDA（优先）
-
-有 NVIDIA 卡（本机或 GPU 实例）就走 CUDA：同一套模型、同一个 `bench_tts.py`，只差 `--device cuda`；`say.cmd` 写死 CPU，GPU 上要直接调 `bench_tts.py --device cuda --ref … --ref_text … --text … --outdir …`（`--runs 1`）。环境要求、部署步骤与实测见 [docs/07](docs/07-GPU部署与TTS推理.md)。
-
-### CPU（没有 N 卡时）
-
-**一条命令，不用背路径** —— 根目录 `say.cmd`（内部是 `test\say.py`）：读 `voices\voices.json` 里的参考音 + 参考文本，CPU 零样本推理、自动归一化 −1 dBFS，成品自动写 `output\<角色>\`：
+### CPU 快速开始
 
 ```powershell
+# 仓库根目录；前置：git、Python 3.11、uv（Windows）
+.\setup_cpu.ps1          # clone 官方源码到 GPT-SoVITS/，建 .venv（torch 2.8.0+cpu）
+.\download_models.ps1    # 下载 v2ProPlus 模型与前端资源（约 2 GB）
 .\say.cmd 一二 "你好，我是一二，下面……"
-.\say.cmd "用一二的语音说：你好，我是一二，下面……"   # 整句自然语言
-.\say.cmd --list                                      # 看有哪些角色
+.\say.cmd --list         # 看有哪些角色
 ```
 
-- **角色**：中文名或 id 都行 —— `一二`/`yier`、`布布`/`bubu`。
-- **长稿 / 选项**：`say.cmd 一二 稿子.txt`（第二个参数是 .txt/.md 文件就读整篇）；`--name xxx` 指定文件名（默认 `<角色>-cpu-<YYYYmmdd-HHMMSS>.wav`）；`--dry-run` 只解析不推理；旧写法 `--voice yier --text "…"` 也兼容。
-- **新角色自动发现**：参考音放进 `voices\<名字>\`（建议同目录放 `ref.txt` 写参考音里那句话）→ `say.cmd <名字> "文本"` 直接可用，不用改代码；没给参考文本时自动 Whisper 转写（个别字可能不准）。
-- **耗时**（CPU）：2.7 s 短句 ≈ 17 s；4 s ≈ 30 s；7–9 s ≈ 45–100 s；15 s ≈ 90–330 s（随负载波动）——命令要等它跑完，别中途杀进程。
-- ⚠️ **不要拿 `bench_tts.py` 默认值合成角色语音**：默认 `--ref` 是晓伊、默认 `--outdir` 是 `test\out`。约定详见 [voices/README.md](voices/README.md)。
-
-| 角色 | 音源（只读） | 成品输出 |
-|---|---|---|
-| 一二（`yier`） | `voices\yier\yier_self_introduction.wav` | `output\yier\yier-cpu-<时间>.wav` |
-| 布布（`bubu`） | `voices\bubu\bubu_self_introduction.wav` | `output\bubu\bubu-cpu-<时间>.wav` |
-
-通用 `bench_tts.py`（冒烟 / 换参考音 / 调参数用）：
+### GPU 快速开始
 
 ```powershell
-$root = (Get-Location).Path
-$repo = "$root\GPT-SoVITS"
-$env:PYTHONIOENCODING = "utf-8"
-
-# 只加载模型冒烟（约 10–20 秒，不合成）
-& "$repo\.venv\Scripts\python.exe" "$root\test\bench_tts.py" --device cpu --tag smoke --runs 0 --outdir "$root\tmp\tts_smoke"
-
-# CPU 推理（默认 --device cpu；用 --ref / --ref_text / --text 换参考音和文本）
-& "$repo\.venv\Scripts\python.exe" "$root\test\bench_tts.py" --device cpu --tag cpu --runs 1
+# Windows（NVIDIA 显卡）
+.\setup_gpu.ps1          # 建 .venv-gpu（torch 2.8.0+cu128）
+.\download_models.ps1    # 只推理可去掉 -Training；要微调加 -Training
+.\say.cmd --device cuda 一二 "你好，我是一二"
 ```
 
-> ⚠️ 若本机 `%TEMP%` 禁止写入（Permission denied），临时输出统一给 `$root\tmp\...`（已 gitignore，`say.py` 会自动用它）。
-> ⚠️ 路线优先级：有 NVIDIA 卡 / GPU 实例 → CUDA（[docs/07](docs/07-GPU部署与TTS推理.md)）；没有 N 卡 → CPU（`.venv`，本机默认）；DirectML（`.venv-dml`）在真实人声参考音下有高频伪影且更慢 → 仅备用，不作成品，详见 [docs/02](docs/02-实测报告.md) 第六节。
+```bash
+# Linux / GPU 实例
+bash setup_gpu.sh
+python main.py download --training
+python main.py say --device cuda 一二 "你好，我是一二"
+```
+
+- 角色名写中文或 id 都行：`一二`/`yier`、`布布`/`bubu`；音源在 `voices/<角色>/`，成品写 `output/<角色>/<角色>-<cpu|gpu>-<时间>.wav`（32 kHz 单声道 16bit，峰值归一化到 −1 dBFS）。
+- 新角色不用改代码：参考音放进 `voices/<名字>/`，建议同目录放 `ref.txt`（参考音逐字文本）；`say.cmd 名字 "文本"` 即可。
+- 长稿：`say.cmd 一二 稿子.txt`；只检查解析：`say.cmd 一二 "测试" --dry-run`；指定文件名：`--name`。
+
+## 统一入口
+
+`main.py` 是跨平台的统一入口；Windows 下另有 `say.cmd`（合成）与 `train.cmd`（训练）两个短包装。它会自动选择 `GPT-SoVITS/.venv`（CPU）或 `.venv-gpu`（CUDA）。
+
+| 命令 | 作用 |
+|---|---|
+| `python main.py say 一二 "你好"` | 零样本合成（默认 CPU；加 `--device cuda` 走 GPU） |
+| `python main.py list` | 列出可用角色 |
+| `python main.py doctor` | 检查环境 / 模型 / 设备 / 角色 |
+| `python main.py audio --input raw --outdir data/voice --slice` | 干音转 32 kHz 单声道 + 按静音切片 |
+| `python main.py transcribe --data-dir data/voice` | 批量语音转写，生成逐句 `.txt` |
+| `python main.py prepare --data-dir data/voice --exp-name myvoice` | 生成 GPT-SoVITS 训练数据集 |
+| `python main.py train --exp-name myvoice --device gpu` | 微调（CPU / GPU 共用一套参数） |
+| `python main.py download --training` | 下载模型（`--training` 含训练判别器 `s2Dv2ProPlus.pth`） |
 
 ## 依赖与模型下载
 
-**GPT-SoVITS 源码、模型权重、Python 环境都不入库**（约 2 GB，没必要进 git）。git 只放项目自己的东西：脚本、文档、音源 `voices\` 参考音；合成成品 `output\` 在本地生成、不入库。新 clone / 换机器照下面重建：
+**`GPT-SoVITS/` 官方源码、venv、预训练模型、训练权重都不入 git**；仓库里该目录只保留 `.gitkeep` 与 `PLACEHOLDER.md` 占位说明。克隆后运行一次 setup 脚本即可自动下载重建：
 
-| 依赖 | 大小 | 怎么装 | 装到哪 |
+| 依赖 | 大小（约） | 怎么装 | 位置 |
 |---|---|---|---|
-| GPT-SoVITS 官方源码（`RVC-Boss/GPT-SoVITS` @ `6d51ffc`） | 约 40 MB | `setup_cpu.ps1` 自动 `git clone` + `checkout`；或手动 clone | `GPT-SoVITS\` |
-| CPU 推理环境 `.venv`（Python 3.11 + torch 2.8.0+cpu） | ≈ 2.5 GB | `setup_cpu.ps1`（需 git、Python 3.11、uv） | `GPT-SoVITS\.venv\` |
-| v2ProPlus 模型最小集（`s1v3.ckpt`、`s2Gv2ProPlus.pth`、hubert、roberta、SV、`fast_langdetect`） | ≈ 1.35 GB | `download_models.ps1`（ModelScope，已存在自动跳过） | `GPT-SoVITS\GPT_SoVITS\pretrained_models\` |
-| 中文前端 G2PWModel + nltk 数据 | ≈ 0.57 GB | `download_models.ps1` 顺带下载并解压 | `GPT_SoVITS\text\G2PWModel\`、`.venv\nltk_data` |
-| Whisper 回听模型（可选，`test\asr.py`） | ≈ 0.46 GB | 首次跑 `test\asr.py` 自动下（hf-mirror） | `test\whisper_models\` |
-| DirectML 备用环境 `.venv-dml`（可选） | ≈ 2.4 GB | `setup_dml.ps1` | `GPT-SoVITS\.venv-dml\` |
+| GPT-SoVITS 官方源码（`RVC-Boss/GPT-SoVITS` @ `6d51ffc`） | 40 MB | `setup_cpu.ps1` / `setup_gpu.ps1` / `setup_gpu.sh` 自动 clone | `GPT-SoVITS/` |
+| CPU 环境 `.venv`（Python 3.11 + torch 2.8.0+cpu） | 2.5 GB | `setup_cpu.ps1` / `setup_cpu.sh` | `GPT-SoVITS/.venv/` |
+| CUDA 环境 `.venv-gpu`（Python 3.11 + torch 2.8.0+cu128） | 4–6 GB | `setup_gpu.ps1` / `setup_gpu.sh` | `GPT-SoVITS/.venv-gpu/` |
+| v2ProPlus 最小模型集 + G2PWModel + nltk_data | 2 GB | `download_models.py` / `download_models.ps1`（已存在自动跳过） | `GPT-SoVITS/GPT_SoVITS/pretrained_models/` 等 |
+| 训练判别器 `s2Dv2ProPlus.pth`（仅微调需要） | 120 MB | `python main.py download --training`（Windows：`download_models.ps1 -Training`） | `GPT-SoVITS/GPT_SoVITS/pretrained_models/v2Pro/` |
+| Whisper 转写模型（可选） | 约 0.5 GB | 首次运行 `main.py transcribe` 自动下载 | `test/whisper_models/`（已忽略） |
 
-> 🚀 **GPU / CUDA 路线**（有 NVIDIA 卡时优先）：另建一份 CUDA 版 torch 的环境，或把这套 GPT-SoVITS 部署到 GPU 实例上（同一批模型与依赖，只是 torch 用 cu12x 版）——步骤见 [docs/07](docs/07-GPU部署与TTS推理.md)。
+- 需要忽略的生成物：`GPT-SoVITS/` 内容、venv、模型权重、`data/`、`tmp/`、`test/out/`、`test/whisper_models/`、`output/*`（仅保留 `output/.gitkeep`）等，规则见 [.gitignore](.gitignore)。
+- 版本钉死原因、依赖替换（`pyopenjtalk-plus`、`jieba_fast` 垫片等）与 FAQ 见 [docs/01](docs/01-CPU推理.md) 与 [docs/02](docs/02-GPU推理.md)。
 
-**从零重建 3 步**（仓库根目录；前置：git、Python 3.11、uv）：
+## 微调训练
 
-```powershell
-.\setup_cpu.ps1         # ① clone 官方源码（固定 6d51ffc）→ 建 .venv → 装 torch 2.8.0+cpu 与依赖
-.\download_models.ps1   # ② 下模型 + G2PWModel + nltk_data（ModelScope，约 2 GB）并解压
-.\say.cmd --list        # ③ 验证：列出角色；say.cmd 一二 "你好呀" --dry-run 检查解析（去掉 --dry-run 正式合成）
+CPU 与 GPU 使用同一套脚本和数据集格式；**正式微调建议 NVIDIA GPU（显存 6–8 GB 起）**，CPU 只建议小数据冒烟验证。
+
+```bash
+# ① 音频规范化 + 切片（可选）  →  ② 转写初稿并人工校对（每个 wav 配同名 .txt）
+python main.py audio --input raw --outdir data/voice --slice
+python main.py transcribe --data-dir data/voice --language zh --model small
+# ③ 一键训练（数据集不存在会自动 prepare；也可拆开：prepare → train）
+python main.py train --data-dir data/voice --exp-name myvoice --device gpu
 ```
 
-- 被 [.gitignore](.gitignore) 忽略的：`GPT-SoVITS\`、`test\out\`、`test\whisper_models\`、`output\*`（仅保留空目录占位 `output\.gitkeep`）、`tmp\`、`voiceforge-ai\`、`*.pth *.ckpt *.onnx *.zip *.tar.gz`、`*.log`；**`voices\` 参考音入库**。
-- 模型清单、版本钉死原因、FAQ 见 [docs/03-环境搭建与复现.md](docs/03-环境搭建与复现.md)。
-
-## 文档导航
-
-| 文档 | 内容 |
-|---|---|
-| [docs/07-GPU部署与TTS推理.md](docs/07-GPU部署与TTS推理.md) | **GPU / CUDA 路线（优先）**：`bench_tts.py --device cuda`、本机 N 卡 / GPU 实例的部署步骤、实测 RTF≈1、踩坑 |
-| [docs/01-交接说明.md](docs/01-交接说明.md) | **给下一个会话的交接**：现状、决策、环境、文件地图、待办、避坑 |
-| [docs/02-实测报告.md](docs/02-实测报告.md) | CPU vs DirectML 实测数据；**§六：DML 伪影 → CPU 兜底的结论** |
-| [docs/03-环境搭建与复现.md](docs/03-环境搭建与复现.md) | 两套 venv、模型清单、从零重建、FAQ |
-| [docs/04-DirectML补丁与排错.md](docs/04-DirectML补丁与排错.md) | 【备用 · 排错参考】A 卡 5 处 monkeypatch 原理、报错对照 |
-| [docs/05-选型与硬件建议.md](docs/05-选型与硬件建议.md) | 云 API 对比、三选一调研、二手显卡建议 |
-| [docs/06-干音制作指南.md](docs/06-干音制作指南.md) | 干音规格、本机转码、录音/提取流程、授权红线 |
-| [voices/](voices/README.md) | **音源（入库）**：`voices/` 只放参考音；`output/` 是本地合成成品目录（仓库保留空目录占位 `.gitkeep`，生成内容不入库） |
+- 预处理产物在 `GPT-SoVITS/logs/<exp-name>/`（`2-name2text.txt`、`3-bert/`、`4-cnhubert/`、`5-wav32k/`、`6-name2semantic.tsv`、`7-sv_cn/`）。
+- 权重输出到 `GPT-SoVITS/SoVITS_weights_v2ProPlus/*.pth` 与 `GPT-SoVITS/GPT_weights_v2ProPlus/*.ckpt`，最新路径记录在 `logs/<exp-name>/train_result.json`。
+- 推理时可指定权重：`python main.py say --device cuda --t2s-weights <ckpt> --vits-weights <pth> 一二 "测试"`。
+- 详细步骤与参数：[docs/03-CPU训练.md](docs/03-CPU训练.md) · [docs/04-GPU训练.md](docs/04-GPU训练.md) · 干音规范 [docs/05-干音制作指南.md](docs/05-干音制作指南.md)。
 
 ## 实测结论
 
-| 输入 | 路线 | 总耗时 | 输出 | RTF | 备注 |
+| 输入 | 路线 | 耗时 | 输出 | RTF | 备注 |
 |---|---|---|---|---|---|
-| 真实人声参考音 | **GPU CUDA**（RTX 3080 Ti 12GB） ✅ 优先 | 15.6 s（加载 4.7 s + 合成 10.9 s） | 9.98 s | **1.09** | `bench_tts.py --device cuda`；比 CPU 快约 6×，见 [docs/07](docs/07-GPU部署与TTS推理.md) |
-| 同上 | **CPU（`.venv`）** ✅ 没有 N 卡时 | **79.8 s** | 17.66 s | **4.5** | Whisper 一字不差 → CPU 路线（`say.cmd`） |
-| 同上 | DirectML（`.venv-dml`） ⚠️ | 144.1 s | 16.30 s | 8.8 | **高频伪影 → 备用，不作成品** |
+| 真实人声参考音 | **GPU CUDA**（RTX 3080 Ti 12GB） | 加载 4.7 s + 合成 10.9 s | 9.98 s | **≈1.09** | 首选；比 CPU 快约 6× |
+| 同上 | **CPU**（6C12T） | 约 30–80 s（短句） | 17.66 s（另一轮） | **≈4.5** | 干净无伪影，无 N 卡时用 |
+| 同上 | DirectML（RX 6750 GRE 10GB） | 更长 | — | ≈8.8 | **高频伪影，仅备用** |
 
-- 瓶颈在 GPT 语义 Token 自回归解码；没有可用的 DirectML 社区分支，DML 靠官方代码 + `torch-directml` + 5 处 monkeypatch（`test/bench_tts.py`）；有 NVIDIA 显卡时 CUDA 是首选路线。
-- 上述路线都只适合离线批量，不能实时。CPU / DirectML 数据见 [docs/02](docs/02-实测报告.md)；GPU（CUDA）数据见 [docs/07](docs/07-GPU部署与TTS推理.md)。
+更多数据与选型/二手显卡建议见 [docs/07-选型与实测.md](docs/07-选型与实测.md)。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [docs/01-CPU推理.md](docs/01-CPU推理.md) | CPU 环境、模型下载、`say.cmd` / `main.py say`、`bench_tts.py`、排错 |
+| [docs/02-GPU推理.md](docs/02-GPU推理.md) | CUDA 环境、Windows/Linux/云端 GPU 推理、OOM 与常见问题 |
+| [docs/03-CPU训练.md](docs/03-CPU训练.md) | CPU 小数据训练验证、数据准备 5 步、权重使用 |
+| [docs/04-GPU训练.md](docs/04-GPU训练.md) | GPU 正式微调：参数、显存、云端流程、产物与推理 |
+| [docs/05-干音制作指南.md](docs/05-干音制作指南.md) | 干音标准、转码切片、转写、参考音选择、合规红线 |
+| [docs/06-DirectML备用与排错.md](docs/06-DirectML备用与排错.md) | AMD 显卡 DirectML 备用方案、5 处补丁、已知限制 |
+| [docs/07-选型与实测.md](docs/07-选型与实测.md) | 实测数据、方案对比、云 API 成本、二手显卡避坑 |
+| [voices/README.md](voices/README.md) | 音源目录约定、角色登记、`say.cmd` 用法 |
 
 ## 目录结构
 
-```
+```text
 ai-tts/
-├── docs/                         # 01–07 文档（先看 docs/README.md）
-├── voices/                       # 音源（只读）：yier / bubu + voices.json 角色登记表
-├── output/                       # 本地合成成品目录（仓库保留空目录占位 .gitkeep，生成内容不入库；say.cmd 自动写入 bubu/、yier/ …）
-├── say.cmd                       # 【入口】say.cmd 一二 "……" → test\say.py
-├── test/                         # say.py（入口）/ bench_tts.py（推理）/ asr.py / speaker_sim.py / ref（默认晓伊参考音）
-├── tmp/                          # 临时文件（不入库，%TEMP% 不可写时的替代）
-├── GPT-SoVITS/                   # ❌ 不入库：官方仓库 @ 6d51ffc + .venv（CPU）/ .venv-dml（备用）+ 模型
-├── setup_cpu.ps1 / download_models.ps1 / setup_dml.ps1
-├── requirements-cpu*.txt
-└── voiceforge-ai/                # ❌ 不入库：调研留档，可删
+├── main.py                       # 统一入口：say / audio / transcribe / prepare / train / download / doctor / list
+├── say.cmd / train.cmd           # Windows 短包装
+├── setup_cpu.ps1 / setup_cpu.sh  # CPU 环境（.venv）
+├── setup_gpu.ps1 / setup_gpu.sh  # NVIDIA CUDA 环境（.venv-gpu）
+├── setup_dml.ps1                 # DirectML 备用环境（.venv-dml，可选）
+├── download_models.py / download_models.ps1
+├── requirements-cpu.txt / requirements-cpu2.txt / requirements-gpu.txt
+├── scripts/                      # prepare_audio / transcribe / prepare_dataset / train / doctor
+├── test/                         # say.py / bench_tts.py / asr.py / speaker_sim.py / check_dml.py / ref
+├── voices/                       # 音源（入库）：yier / bubu + voices.json + README.md
+├── output/                       # 合成成品目录（仅保留 .gitkeep；生成内容不入库）
+├── docs/                         # 01–07 文档与图片
+├── GPT-SoVITS/                   # 仅占位（PLACEHOLDER.md + .gitkeep）；源码/模型/venv/权重不入库
+└── LICENSE / README.md / README.en.md / CONTRIBUTING.md
 ```
 
 ## 许可

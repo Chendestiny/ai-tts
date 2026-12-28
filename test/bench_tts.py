@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""GPT-SoVITS v2ProPlus 推理基准测试（CPU / DirectML 共用）"""
+"""GPT-SoVITS v2ProPlus 推理基准测试（CPU / CUDA / 历史 DirectML 兼容；可指定微调权重）"""
 import os, sys, time, json, argparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.join(ROOT, "GPT-SoVITS")
+ORIG_CWD = os.getcwd()
 os.chdir(REPO)
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.join(REPO, "GPT_SoVITS"))
@@ -12,9 +13,10 @@ import numpy as np
 import soundfile as sf
 import torch
 
-p = argparse.ArgumentParser()
-p.add_argument("--device", default="cpu")          # cpu（默认，唯一使用）/ dml（已弃用：高频伪影 + 更慢，见 docs/02 §六）
+p = argparse.ArgumentParser(description="GPT-SoVITS v2ProPlus 推理（默认权重或微调权重）")
+p.add_argument("--device", default="cpu")          # cpu（默认）/ cuda（NVIDIA）/ dml（历史备用，见 docs/06-DirectML备用与排错.md）
 p.add_argument("--tag", default="cpu")
+p.add_argument("--version", default="v2ProPlus", help="模型版本（默认 v2ProPlus）")
 p.add_argument("--ref", default=os.path.join(ROOT, "test", "ref", "ref_xiaoyi.wav"))
 p.add_argument("--ref_text", default="你好呀，今天也要元气满满的哦！不管遇到什么困难，我都会一直陪着你的，我们一起加油吧！")
 p.add_argument("--text", default="", help="要合成的目标文本（留空 = 用脚本内置的默认可爱风文本）")
@@ -24,7 +26,35 @@ p.add_argument("--top_p", type=float, default=1.0, help="top_p（默认 1.0）")
 p.add_argument("--seed", type=int, default=42, help="随机种子（默认 42）")
 p.add_argument("--outdir", default=os.path.join(ROOT, "test", "out"))
 p.add_argument("--runs", type=int, default=2)
+p.add_argument("--t2s-weights", default="", help="GPT(s1) 权重 .ckpt；默认用自带 v2ProPlus 底模")
+p.add_argument("--vits-weights", default="", help="SoVITS(s2) 权重 .pth；默认用自带 v2ProPlus 底模")
+p.add_argument("--is-half", action="store_true", help="CUDA 上半精度推理（省显存，可能略降音质）")
 args = p.parse_args()
+
+def _resolve_path(path_value, default_value):
+    """用户显式传入的相对路径按调用时工作目录解析；默认值保持仓库内相对路径。"""
+    if not path_value:
+        return default_value
+    if os.path.isabs(path_value):
+        return path_value
+    cand = os.path.abspath(os.path.join(ORIG_CWD, path_value))
+    if os.path.exists(cand):
+        return cand
+    cand_repo = os.path.join(REPO, path_value)
+    return cand_repo if os.path.exists(cand_repo) else cand
+
+args.ref = _resolve_path(args.ref if args.ref != os.path.join(ROOT, "test", "ref", "ref_xiaoyi.wav") else "", os.path.join(ROOT, "test", "ref", "ref_xiaoyi.wav"))
+args.outdir = _resolve_path(args.outdir if args.outdir != os.path.join(ROOT, "test", "out") else "", os.path.join(ROOT, "test", "out"))
+t2s_weights = _resolve_path(args.t2s_weights, "GPT_SoVITS/pretrained_models/s1v3.ckpt")
+vits_weights = _resolve_path(args.vits_weights, "GPT_SoVITS/pretrained_models/v2Pro/s2Gv2ProPlus.pth")
+if args.device == "gpu":
+    args.device = "cuda"
+if args.device == "auto":
+    args.device = "cuda" if torch.cuda.is_available() else "cpu"
+if args.device == "cuda" and not torch.cuda.is_available():
+    print("[bench] ERROR: 指定了 --device cuda，但当前环境 torch.cuda.is_available() 为 False；"
+          "请用 setup_gpu.ps1 / setup_gpu.sh 建 CUDA 环境，或改用 --device cpu", file=sys.stderr)
+    sys.exit(2)
 
 os.makedirs(args.outdir, exist_ok=True)
 
@@ -99,10 +129,10 @@ if device == "dml":
 config = {
     "custom": {
         "device": str(device),
-        "is_half": False,
-        "version": "v2ProPlus",
-        "t2s_weights_path": "GPT_SoVITS/pretrained_models/s1v3.ckpt",
-        "vits_weights_path": "GPT_SoVITS/pretrained_models/v2Pro/s2Gv2ProPlus.pth",
+        "is_half": bool(args.is_half and args.device == "cuda"),
+        "version": args.version,
+        "t2s_weights_path": t2s_weights,
+        "vits_weights_path": vits_weights,
         "bert_base_path": "GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large",
         "cnhuhbert_base_path": "GPT_SoVITS/pretrained_models/chinese-hubert-base",
     }
@@ -152,6 +182,8 @@ for i in range(args.runs):
     print("saved", out, flush=True)
 
 summary = {"tag": args.tag, "device": str(device), "torch": torch.__version__,
+           "version": args.version, "t2s_weights": t2s_weights, "vits_weights": vits_weights,
+           "is_half": bool(args.is_half and args.device == "cuda"),
            "load_s": round(load_time, 2), "runs": results}
 with open(os.path.join(args.outdir, f"bench_{args.tag}.json"), "w", encoding="utf-8") as f:
     json.dump(summary, f, ensure_ascii=False, indent=2)

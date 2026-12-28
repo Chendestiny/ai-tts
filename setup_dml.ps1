@@ -1,8 +1,8 @@
-# 重建 DirectML 推理环境（.venv-dml，AMD 显卡，无需 CUDA）—— 按 2026-12-26 实际执行过程整理，详见 docs/03 与 docs/04
+# 重建 DirectML 推理环境（.venv-dml，AMD 显卡，无需 CUDA；仅备用，详见 docs/06-DirectML备用与排错.md）
 # 用法：先删掉 GPT-SoVITS\.venv-dml（如需重建），再执行本脚本。日志写到 setup-dml.log
 # 注意：第 3 步「回钉版本」不能省——requirements 会把 torch 顶到最新、transformers 顶到 4.57（要求 torch>=2.6），DirectML 就废了
 $ErrorActionPreference = 'Continue'
-$root = if ($PSScriptRoot) { $PSScriptRoot } else { 'E:\study_project\ai-tts' }
+$root = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
 $repo = Join-Path $root 'GPT-SoVITS'
 $py = Join-Path $repo '.venv-dml\Scripts\python.exe'
 $uvCmd = Get-Command uv -ErrorAction SilentlyContinue; $uv = if ($uvCmd) { $uvCmd.Source } else { Join-Path $env:USERPROFILE '.local\bin\uv.exe' }

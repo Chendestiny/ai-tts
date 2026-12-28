@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 import time, torch, numpy as np, soundfile as sf
+from pathlib import Path
 import torch_directml
 
 dev = torch_directml.device()
+out_dir = Path(__file__).resolve().parent / "out"
 
-# 1) 合成音频一致性对比
-a, sr = sf.read(r"E:\study_project\ai-tts\test\out\cpu_run0.wav")
-b, sr2 = sf.read(r"E:\study_project\ai-tts\test\out\dml_run0.wav")
+# 1) 合成音频一致性对比（先分别用 cpu / dml 跑 bench_tts.py，产物放 test/out/）
+a, sr = sf.read(out_dir / "cpu_run0.wav")
+b, sr2 = sf.read(out_dir / "dml_run0.wav")
 n = min(len(a), len(b))
 a, b = a[:n].astype("float64"), b[:n].astype("float64")
 corr = float(np.corrcoef(a, b)[0, 1])

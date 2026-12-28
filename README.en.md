@@ -2,142 +2,153 @@
 
 # ai-tts
 
-*A GPT-SoVITS v2ProPlus TTS toolkit: **GPU / CUDA first** (RTF≈1 on an NVIDIA card), and runs without one too (CPU inference, AMD GPUs included); zero-shot voice cloning for any character, one command to synthesize speech*
+*GPT-SoVITS v2ProPlus voice toolkit: CPU / CUDA inference, zero-shot character voices, CPU/GPU fine-tuning, one entry point for everything*
 
 [中文](README.md) · [docs/](docs/README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-[![GPU / CUDA](https://img.shields.io/badge/GPU-CUDA-76B900.svg)](docs/07-GPU部署与TTS推理.md)
-[![CPU capable](https://img.shields.io/badge/CPU-capable-brightgreen.svg)](docs/02-实测报告.md)
+[![GPU / CUDA](https://img.shields.io/badge/GPU-CUDA-76B900.svg)](docs/02-GPU推理.md)
+[![CPU ready](https://img.shields.io/badge/CPU-ready-brightgreen.svg)](docs/01-CPU推理.md)
 [![python ≥3.11](https://img.shields.io/badge/python-%E2%89%A53.11-blue.svg)](requirements-cpu.txt)
 
-![ai-tts: say.cmd terminal output and the 5-second Bubu sample waveform](docs/images/banner.png)
+![ai-tts: terminal output of say.cmd and a 5-second sample waveform](docs/images/banner.png)
 
-[Quick start](#quick-start) · [Dependencies & models](#dependencies--models) · [Benchmarks](#benchmarks) · [Layout](#layout) · [License](#license)
+[Quick Start](#quick-start) · [Unified Entry](#unified-entry) · [Models & Dependencies](#models--dependencies) · [Fine-tuning](#fine-tuning) · [Benchmarks](#benchmarks) · [Docs](#docs) · [Project Layout](#project-layout) · [License](#license)
 
 </div>
 
 ---
 
-## Quick start
+## Quick Start
 
-**Pick a route first** (measurements in [Benchmarks](#benchmarks)):
-
-| Route | Needs | Measured RTF | How |
+| Route | Requires | How | Notes |
 |---|---|---|---|
-| **GPU / CUDA** ✅ first choice | Any NVIDIA card (local, or a rented GPU instance) | **≈1** (RTX 3080 Ti) | `bench_tts.py --device cuda`; setup and commands in [docs/07](docs/07-GPU部署与TTS推理.md) |
-| **CPU** ✅ when there is no NVIDIA card | Any CPU (AMD GPUs without CUDA included) | 4.5–6.5 | `say.cmd 一二 "……"` (default on the local machine, see below) |
-| DirectML ⚠️ backup | AMD GPU | 8.8 | Artifacts, never for final output; see [docs/02](docs/02-实测报告.md) section 6 |
+| **GPU / CUDA** (preferred) | NVIDIA GPU or a rented GPU instance | `.\setup_gpu.ps1` → `.\download_models.ps1` → `.\say.cmd --device cuda 一二 "你好"` | RTF≈1.1 measured, see [docs/02](docs/02-GPU推理.md) |
+| **CPU** (fallback) | Any CPU (AMD GPUs without CUDA included) | `.\setup_cpu.ps1` → `.\download_models.ps1` → `.\say.cmd 一二 "你好"` | Clean output; RTF≈4.5–6.5, see [docs/01](docs/01-CPU推理.md) |
+| DirectML (backup) | AMD GPU | `.\setup_dml.ps1`, then `bench_tts.py --device dml` | High-frequency artifacts on real voices; not for deliverables, see [docs/06](docs/06-DirectML备用与排错.md) |
 
-### GPU / CUDA (first choice)
-
-With an NVIDIA card (local or GPU instance) go CUDA: same models, same `bench_tts.py`, only `--device cuda` differs. `say.cmd` is hard-wired to CPU, so on GPU call `bench_tts.py --device cuda --ref … --ref_text … --text … --outdir …` (`--runs 1`) directly. Requirements, deployment steps and measurements: [docs/07](docs/07-GPU部署与TTS推理.md) (Chinese).
-
-### CPU (no NVIDIA card)
-
-**One command, no paths to memorize** — the root `say.cmd` (wrapping `test\say.py`) reads the reference audio and its transcript from `voices\voices.json`, runs CPU zero-shot inference, normalizes to −1 dBFS, and writes the result to `output\<voice>\`:
+### CPU Quick Start
 
 ```powershell
+# Repository root; prerequisites: git, Python 3.11, uv (Windows)
+.\setup_cpu.ps1          # clone upstream into GPT-SoVITS/, create .venv (torch 2.8.0+cpu)
+.\download_models.ps1    # download v2ProPlus models and frontend assets (~2 GB)
 .\say.cmd 一二 "你好，我是一二，下面……"
-.\say.cmd "用一二的语音说：你好，我是一二，下面……"   # natural-language form
-.\say.cmd --list                                      # list voices
+.\say.cmd --list         # list available voices
 ```
 
-- **Voices**: Chinese names or ids — `一二`/`yier`, `布布`/`bubu`.
-- **Long text / options**: `say.cmd 一二 script.txt` (a .txt/.md second argument is read whole); `--name xxx` to set the output filename (default `<voice>-cpu-<YYYYmmdd-HHMMSS>.wav`); `--dry-run` to resolve without inference; the older `--voice yier --text "…"` form still works.
-- **Auto-discovery**: drop reference audio into `voices\<name>\` (put `ref.txt` next to it with the exact transcript) and `say.cmd <name> "text"` works without touching code; without a transcript, Whisper transcribes it automatically (minor typos possible).
-- **Timing** (CPU): 2.7 s clip ≈ 17 s; 4 s ≈ 30 s; 7–9 s ≈ 45–100 s; 15 s ≈ 90–330 s (load-dependent) — let the command finish; don't kill it midway.
-- ⚠️ **Don't use `bench_tts.py` defaults for voices**: the default `--ref` is Xiaoyi and the default `--outdir` is `test\out`. See [voices/README.md](voices/README.md).
-
-| Voice | Source (read-only) | Output |
-|---|---|---|
-| 一二 (`yier`) | `voices\yier\yier_self_introduction.wav` | `output\yier\yier-cpu-<time>.wav` |
-| 布布 (`bubu`) | `voices\bubu\bubu_self_introduction.wav` | `output\bubu\bubu-cpu-<time>.wav` |
-
-General-purpose `bench_tts.py` (smoke test / custom reference / tuning):
+### GPU Quick Start
 
 ```powershell
-$root = (Get-Location).Path
-$repo = "$root\GPT-SoVITS"
-$env:PYTHONIOENCODING = "utf-8"
-
-# Load-only smoke test (~10–20 s, no synthesis)
-& "$repo\.venv\Scripts\python.exe" "$root\test\bench_tts.py" --device cpu --tag smoke --runs 0 --outdir "$root\tmp\tts_smoke"
-
-# CPU inference (--device cpu is the default; use --ref / --ref_text / --text to change reference and text)
-& "$repo\.venv\Scripts\python.exe" "$root\test\bench_tts.py" --device cpu --tag cpu --runs 1
+# Windows (NVIDIA GPU)
+.\setup_gpu.ps1          # create .venv-gpu (torch 2.8.0+cu128)
+.\download_models.ps1    # add -Training for fine-tuning; omit it for inference only
+.\say.cmd --device cuda 一二 "你好，我是一二"
 ```
 
-> ⚠️ If `%TEMP%` is not writable on your machine (Permission denied), use `$root\tmp\...` for temporary outputs (gitignored; `say.py` falls back to it automatically).
-> ⚠️ Route priority: NVIDIA card / GPU instance → CUDA ([docs/07](docs/07-GPU部署与TTS推理.md)); no NVIDIA card → CPU (`.venv`, local default); DirectML (`.venv-dml`) produces high-frequency artifacts on real human reference audio and is slower → backup only, never for final output; see [docs/02](docs/02-实测报告.md) section 6.
+```bash
+# Linux / GPU instance
+bash setup_gpu.sh
+python main.py download --training
+python main.py say --device cuda 一二 "你好，我是一二"
+```
 
-## Dependencies & models
+- Voice names accept Chinese display names or ids: `一二`/`yier`, `布布`/`bubu`. Reference audio lives in `voices/<voice>/`; output goes to `output/<voice>/<voice>-<cpu|gpu>-<timestamp>.wav` (32 kHz mono 16-bit, peak normalized to −1 dBFS).
+- Adding a voice needs no code changes: drop reference audio into `voices/<name>/` and optionally a `ref.txt` with its exact transcript; then `say.cmd <name> "text"`.
+- Long scripts: `say.cmd 一二 script.txt`; parse check only: `say.cmd 一二 "test" --dry-run`; custom filename: `--name`.
 
-**GPT-SoVITS source, model weights, and Python environments are not tracked in git** (~2 GB, no point in git). Git only holds project assets: scripts, docs, and reference audio in `voices\`; synthesized clips in `output\` stay local and untracked. To rebuild on a fresh clone or another machine:
+## Unified Entry
 
-| Dependency | Size | How to install | Where it goes |
+`main.py` is the cross-platform entry point; on Windows, `say.cmd` and `train.cmd` are short wrappers. It automatically selects `GPT-SoVITS/.venv` (CPU) or `.venv-gpu` (CUDA).
+
+| Command | Purpose |
+|---|---|
+| `python main.py say 一二 "你好"` | Zero-shot synthesis (CPU by default; `--device cuda` for GPU) |
+| `python main.py list` | List available voices |
+| `python main.py doctor` | Check environment / models / devices / voices |
+| `python main.py audio --input raw --outdir data/voice --slice` | Convert to 32 kHz mono + silence-based slicing |
+| `python main.py transcribe --data-dir data/voice` | Batch speech-to-text, one `.txt` per wav |
+| `python main.py prepare --data-dir data/voice --exp-name myvoice` | Build the GPT-SoVITS training dataset |
+| `python main.py train --exp-name myvoice --device gpu` | Fine-tune (CPU / GPU share the same options) |
+| `python main.py download --training` | Download models (`--training` adds discriminator `s2Dv2ProPlus.pth`) |
+
+## Models & Dependencies
+
+**Upstream GPT-SoVITS source, virtualenvs, pretrained models and training weights are not tracked by git**; the `GPT-SoVITS/` directory only keeps `.gitkeep` and `PLACEHOLDER.md`. Run the setup scripts once after cloning:
+
+| Dependency | Size (approx.) | How to install | Location |
 |---|---|---|---|
-| Official GPT-SoVITS source (`RVC-Boss/GPT-SoVITS` @ `6d51ffc`) | ~40 MB | `setup_cpu.ps1` clones and checks out automatically, or clone manually | `GPT-SoVITS\` |
-| CPU environment `.venv` (Python 3.11 + torch 2.8.0+cpu) | ≈ 2.5 GB | `setup_cpu.ps1` (needs git, Python 3.11, uv) | `GPT-SoVITS\.venv\` |
-| v2ProPlus minimal model set (`s1v3.ckpt`, `s2Gv2ProPlus.pth`, hubert, roberta, SV, `fast_langdetect`) | ≈ 1.35 GB | `download_models.ps1` (ModelScope, skips existing files) | `GPT-SoVITS\GPT_SoVITS\pretrained_models\` |
-| Chinese frontend G2PWModel + nltk data | ≈ 0.57 GB | `download_models.ps1` downloads and extracts them | `GPT_SoVITS\text\G2PWModel\`, `.venv\nltk_data` |
-| Whisper model (optional, for `test\asr.py`) | ≈ 0.46 GB | Downloaded on first `test\asr.py` run (hf-mirror) | `test\whisper_models\` |
-| DirectML backup environment `.venv-dml` (optional) | ≈ 2.4 GB | `setup_dml.ps1` | `GPT-SoVITS\.venv-dml\` |
+| GPT-SoVITS upstream source (`RVC-Boss/GPT-SoVITS` @ `6d51ffc`) | 40 MB | `setup_cpu.ps1` / `setup_gpu.ps1` / `setup_gpu.sh` clones it | `GPT-SoVITS/` |
+| CPU env `.venv` (Python 3.11 + torch 2.8.0+cpu) | 2.5 GB | `setup_cpu.ps1` / `setup_cpu.sh` | `GPT-SoVITS/.venv/` |
+| CUDA env `.venv-gpu` (Python 3.11 + torch 2.8.0+cu128) | 4–6 GB | `setup_gpu.ps1` / `setup_gpu.sh` | `GPT-SoVITS/.venv-gpu/` |
+| v2ProPlus minimal model set + G2PWModel + nltk_data | 2 GB | `download_models.py` / `download_models.ps1` (skips existing files) | `GPT-SoVITS/GPT_SoVITS/pretrained_models/` etc. |
+| Training discriminator `s2Dv2ProPlus.pth` (fine-tuning only) | 120 MB | `python main.py download --training` (Windows: `download_models.ps1 -Training`) | `GPT-SoVITS/GPT_SoVITS/pretrained_models/v2Pro/` |
+| Whisper model for transcription (optional) | ~0.5 GB | Downloaded on first `main.py transcribe` run | `test/whisper_models/` (ignored) |
 
-> 🚀 **GPU / CUDA route** (first choice when you have an NVIDIA card): build a CUDA-torch environment, or deploy this same GPT-SoVITS onto a GPU instance (same models and dependencies, only torch switches to the cu12x build) — see [docs/07](docs/07-GPU部署与TTS推理.md) (Chinese).
+- Ignored generated assets: contents of `GPT-SoVITS/`, virtualenvs, model weights, `data/`, `tmp/`, `test/out/`, `test/whisper_models/`, `output/*` (only `output/.gitkeep` is kept). See [.gitignore](.gitignore).
+- Why versions are pinned, dependency patches (`pyopenjtalk-plus`, `jieba_fast` shim, etc.) and FAQ: [docs/01](docs/01-CPU推理.md) and [docs/02](docs/02-GPU推理.md).
 
-**Rebuild from scratch in 3 steps** (repo root; prerequisites: git, Python 3.11, uv):
+## Fine-tuning
 
-```powershell
-.\setup_cpu.ps1         # 1) clone official source (pinned 6d51ffc) → create .venv → install torch 2.8.0+cpu + deps
-.\download_models.ps1   # 2) download models + G2PWModel + nltk_data (ModelScope, ~2 GB) and extract
-.\say.cmd --list        # 3) verify: list voices; say.cmd 一二 "你好呀" --dry-run checks resolution (drop --dry-run to synthesize)
+CPU and GPU share the same scripts and dataset format; **use an NVIDIA GPU (6–8 GB VRAM or more) for real fine-tuning**. CPU is only suitable for smoke tests on tiny datasets.
+
+```bash
+# 1) Normalize / slice audio -> 2) transcribe drafts and proofread (one .txt per wav)
+python main.py audio --input raw --outdir data/voice --slice
+python main.py transcribe --data-dir data/voice --language zh --model small
+# 3) One-command training (auto-prepares the dataset if missing; or run prepare -> train separately)
+python main.py train --data-dir data/voice --exp-name myvoice --device gpu
 ```
 
-- Ignored by [.gitignore](.gitignore): `GPT-SoVITS\`, `test\out\`, `test\whisper_models\`, `output\*` (only the empty-directory placeholder `output\.gitkeep` is tracked), `tmp\`, `voiceforge-ai\`, `*.pth *.ckpt *.onnx *.zip *.tar.gz`, `*.log`. **Reference audio under `voices\` is tracked.**
-- Full model list, pinned versions and FAQ: [docs/03-环境搭建与复现.md](docs/03-环境搭建与复现.md) (Chinese).
+- Prepared features live in `GPT-SoVITS/logs/<exp-name>/` (`2-name2text.txt`, `3-bert/`, `4-cnhubert/`, `5-wav32k/`, `6-name2semantic.tsv`, `7-sv_cn/`).
+- Weights are written to `GPT-SoVITS/SoVITS_weights_v2ProPlus/*.pth` and `GPT-SoVITS/GPT_weights_v2ProPlus/*.ckpt`; the latest paths are saved in `logs/<exp-name>/train_result.json`.
+- Use fine-tuned weights at inference: `python main.py say --device cuda --t2s-weights <ckpt> --vits-weights <pth> 一二 "test"`.
+- Details and options: [docs/03-CPU训练.md](docs/03-CPU训练.md) · [docs/04-GPU训练.md](docs/04-GPU训练.md) · recording guide [docs/05-干音制作指南.md](docs/05-干音制作指南.md).
+
+## Benchmarks
+
+| Input | Route | Time | Output | RTF | Notes |
+|---|---|---|---|---|---|
+| Real human reference audio | **GPU CUDA** (RTX 3080 Ti 12GB) | load 4.7 s + synth 10.9 s | 9.98 s | **≈1.09** | Preferred; ~6× faster than CPU |
+| Same | **CPU** (6C/12T) | about 30–80 s for short lines | 17.66 s (another run) | **≈4.5** | Clean output, use when no NVIDIA GPU |
+| Same | DirectML (RX 6750 GRE 10GB) | slower | — | ≈8.8 | **High-frequency artifacts; backup only** |
+
+More numbers and hardware buying advice: [docs/07-选型与实测.md](docs/07-选型与实测.md).
 
 ## Docs
 
 | Document | Contents |
 |---|---|
-| [docs/07-GPU部署与TTS推理.md](docs/07-GPU部署与TTS推理.md) | **GPU / CUDA route (first choice)**: `bench_tts.py --device cuda`, setup on a local NVIDIA card / GPU instance, RTF≈1 measurements, pitfalls |
-| [docs/01-交接说明.md](docs/01-交接说明.md) | **Handover for the next session**: status, decisions, environment, file map, TODOs, pitfalls |
-| [docs/02-实测报告.md](docs/02-实测报告.md) | CPU vs DirectML benchmark; **section 6: DML artifacts → CPU fallback** |
-| [docs/03-环境搭建与复现.md](docs/03-环境搭建与复现.md) | Both venvs, model manifest, rebuild steps, FAQ |
-| [docs/04-DirectML补丁与排错.md](docs/04-DirectML补丁与排错.md) | [Backup · troubleshooting] 5 monkeypatches to run upstream code on AMD, error reference |
-| [docs/05-选型与硬件建议.md](docs/05-选型与硬件建议.md) | Cloud API comparison, model selection, used-GPU advice |
-| [docs/06-干音制作指南.md](docs/06-干音制作指南.md) | Recording specs, local transcoding, recording/extraction workflow, licensing red lines |
-| [voices/](voices/README.md) | **Sources (tracked)**: `voices/` holds reference audio only; `output/` is the local output folder (empty-directory placeholder `.gitkeep` is tracked, generated clips are untracked) |
+| [docs/01-CPU推理.md](docs/01-CPU推理.md) | CPU setup, model download, `say.cmd` / `main.py say`, `bench_tts.py`, troubleshooting |
+| [docs/02-GPU推理.md](docs/02-GPU推理.md) | CUDA setup, Windows/Linux/cloud GPU inference, OOM and FAQ |
+| [docs/03-CPU训练.md](docs/03-CPU训练.md) | CPU smoke-test fine-tuning, 5-step data prep, using weights |
+| [docs/04-GPU训练.md](docs/04-GPU训练.md) | GPU fine-tuning: options, VRAM, cloud workflow, outputs and inference |
+| [docs/05-干音制作指南.md](docs/05-干音制作指南.md) | Recording standards, audio conversion/slicing, transcription, reference selection, compliance |
+| [docs/06-DirectML备用与排错.md](docs/06-DirectML备用与排错.md) | AMD DirectML backup, five patches, known limitations |
+| [docs/07-选型与实测.md](docs/07-选型与实测.md) | Benchmarks, solution comparison, cloud API cost, used GPU buying tips |
+| [voices/README.md](voices/README.md) | Voice directory conventions, registry, `say.cmd` usage |
 
-## Benchmarks
+## Project Layout
 
-| Input | Route | Total time | Output | RTF | Notes |
-|---|---|---|---|---|---|
-| Real human reference | **GPU CUDA** (RTX 3080 Ti 12GB) ✅ first choice | 15.6 s (load 4.7 s + synth 10.9 s) | 9.98 s | **1.09** | `bench_tts.py --device cuda`; ~6× faster than CPU, see [docs/07](docs/07-GPU部署与TTS推理.md) |
-| Same | **CPU (`.venv`)** ✅ when there is no NVIDIA card | **79.8 s** | 17.66 s | **4.5** | Whisper transcript exact → CPU route (`say.cmd`) |
-| Same | DirectML (`.venv-dml`) ⚠️ | 144.1 s | 16.30 s | 8.8 | **High-frequency artifacts → backup only** |
-
-- The bottleneck is autoregressive GPT semantic-token decoding; there is no usable DirectML community fork, so DML runs upstream code + `torch-directml` + 5 monkeypatches (`test/bench_tts.py`); with an NVIDIA card, CUDA is the preferred route.
-- All routes above are offline batch only, not real-time. Full CPU / DirectML data in [docs/02](docs/02-实测报告.md) (Chinese); GPU (CUDA) data in [docs/07](docs/07-GPU部署与TTS推理.md).
-
-## Layout
-
-```
+```text
 ai-tts/
-├── docs/                         # Docs 01–07 (start with docs/README.md)
-├── voices/                       # Sources (read-only): yier / bubu + voices.json registry
-├── output/                       # Local output folder (empty-directory placeholder .gitkeep tracked; generated clips untracked; say.cmd writes bubu/, yier/ ... here)
-├── say.cmd                       # Entry point: say.cmd 一二 "..." → test\say.py
-├── test/                         # say.py (entry) / bench_tts.py (inference) / asr.py / speaker_sim.py / ref (default Xiaoyi reference)
-├── tmp/                          # Temp files (not tracked; fallback when %TEMP% is not writable)
-├── GPT-SoVITS/                   # Not tracked: upstream @ 6d51ffc + .venv (CPU) / .venv-dml (backup) + models
-├── setup_cpu.ps1 / download_models.ps1 / setup_dml.ps1
-├── requirements-cpu*.txt
-└── voiceforge-ai/                # Not tracked: research archive, safe to delete
+├── main.py                       # Unified entry: say / audio / transcribe / prepare / train / download / doctor / list
+├── say.cmd / train.cmd           # Windows wrappers
+├── setup_cpu.ps1 / setup_cpu.sh  # CPU env (.venv)
+├── setup_gpu.ps1 / setup_gpu.sh  # NVIDIA CUDA env (.venv-gpu)
+├── setup_dml.ps1                 # DirectML backup env (.venv-dml, optional)
+├── download_models.py / download_models.ps1
+├── requirements-cpu.txt / requirements-cpu2.txt / requirements-gpu.txt
+├── scripts/                      # prepare_audio / transcribe / prepare_dataset / train / doctor
+├── test/                         # say.py / bench_tts.py / asr.py / speaker_sim.py / check_dml.py / ref
+├── voices/                       # Reference audio (tracked): yier / bubu + voices.json + README.md
+├── output/                       # Generated output dir (only .gitkeep kept; generated audio ignored)
+├── docs/                         # Docs 01–07 and images
+├── GPT-SoVITS/                   # Placeholder only (PLACEHOLDER.md + .gitkeep); source/models/venv/weights ignored
+└── LICENSE / README.md / README.en.md / CONTRIBUTING.md
 ```
 
 ## License
 
-[LICENSE](LICENSE) is MIT (covering this repository's scripts and docs only). GPT-SoVITS itself is MIT. Cloning a real person's voice requires their authorization, and published AI-generated speech must be labeled as required by local regulations. 一二 / 布布 are third-party IP characters (original author 黄小B); their reference audio and outputs are for personal study only — do not use commercially or redistribute.
+[LICENSE](LICENSE) is MIT (covers only this repository's scripts and docs). GPT-SoVITS code is MIT-licensed. Cloning a real person's voice requires authorization; publishing AI-generated speech must follow applicable labeling rules. 一二 / 布布 are third-party IP characters (original creator 黄小B); their reference audio and outputs are for personal study only — do not use commercially or redistribute.

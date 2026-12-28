@@ -1,5 +1,8 @@
 @echo off
 chcp 65001 >nul
-rem Say a line with a character voice (GPT-SoVITS zero-shot, CPU). Wrapper for test\say.py
-rem Examples:  say.cmd <voice> "<text>"   /   say.cmd --list   /   say.cmd "<natural sentence with voice + text>"
-"%~dp0GPT-SoVITS\.venv\Scripts\python.exe" "%~dp0test\say.py" %*
+setlocal
+rem Zero-shot TTS. Default CPU; add --device cuda for GPU.
+rem Examples: say.cmd 一二 "你好" / say.cmd --list / say.cmd --device cuda 一二 "你好"
+set "PY=%~dp0GPT-SoVITS\.venv\Scripts\python.exe"
+if not exist "%PY%" set "PY=python"
+"%PY%" "%~dp0main.py" say %*

@@ -1,28 +1,29 @@
 # -*- coding: utf-8 -*-
-"""用某个角色的音源说一段话（GPT-SoVITS v2ProPlus 零样本 · CPU）。
+"""用某个角色的音源说一段话（GPT-SoVITS v2ProPlus 零样本 · CPU / CUDA）。
 
-最省事的写法（根目录的 say.cmd 会转到这个脚本，不用背路径）：
+最省事的写法（根目录的 say.cmd 会转到 main.py → 这个脚本，不用背路径）：
 
     say.cmd 一二 "你好，我是一二，下面……"
     say.cmd "用一二的语音说：你好，我是一二，下面……"
     say.cmd --list                          # 看有哪些角色
     say.cmd 一二 稿子.txt                    # 第二个参数是 .txt/.md 文件就读整篇
-    （say.cmd 在项目根目录 E:\\study_project\\ai-tts\\）
+    python main.py say --device cuda 一二 "你好"   # GPU 推理（需先 setup_gpu）
 
 也兼容旧的参数写法：
 
-    say.py --voice yier --text "你好，我是一二，下面……"
+    python test/say.py --voice yier --text "你好，我是一二，下面……"
 
 角色来源（按顺序）：
   1) voices\\voices.json 登记的角色（yier 一二 / bubu 布布）；
-     另可选加载扩展音源目录（结构同 voices\\：voices.json + <角色>\\*.wav）：环境变量 AI_TTS_PRIVATE_DIR
-     可指定（多个用系统分隔符隔开），未设置时自动探测仓库同级 ..\\ai-voice-private\\；
+     另可选加载扩展音源目录（结构同 voices\\：voices.json + <角色>\\*.wav）：
+     环境变量 AI_TTS_VOICES_DIRS（多个用系统分隔符隔开），或自动发现同级仓库里带
+     voices\\voices.json 的目录；不会把任何额外目录写进公开仓库；
   2) 没登记的新角色：直接把参考音丢进 voices\\<名字>\\ 就能用（单个 .wav，或名字带 ref 的，
      或 meta.json 的 reference.file；参考文本取 meta.json / 同目录 ref.txt / 自动 Whisper 转写）。
-音源只读 voices\\<角色>\\（或扩展音源目录的 <角色>\\）；成品：公开角色写到 output\\<角色>\\<角色>-cpu-<YYYYmmdd-HHMMSS>.wav，
-扩展音源目录的角色写到该仓库的 output\\<角色>\\（或 --name 指定），
-32 kHz 单声道 16bit、峰值归一化到 −1 dBFS。内部调用 test\\bench_tts.py --device cpu
-（临时目录优先 %TEMP%；本机 %TEMP% 不可写时退到项目根 tmp\\，已 gitignore）。
+音源只读 voices\\<角色>\\（或扩展音源目录的 <角色>\\）；成品默认写到所属仓库
+output\\<角色>\\<角色>-<cpu|gpu>-<YYYYmmdd-HHMMSS>.wav（或 --name 指定），
+32 kHz 单声道 16bit、峰值归一化到 −1 dBFS。内部调用 test\\bench_tts.py。
+（临时目录优先 %TEMP%；不可写时退到项目根 tmp\\，已 gitignore）。
 """
 import argparse
 import datetime
@@ -41,8 +42,7 @@ BENCH = os.path.join(ROOT, "test", "bench_tts.py")
 ASR = os.path.join(ROOT, "test", "asr.py")
 VOICES_DIR = os.path.join(ROOT, "voices")
 VOICES_JSON = os.path.join(VOICES_DIR, "voices.json")
-PRIVATE_ENV_VARS = ("AI_TTS_PRIVATE_DIR",)  # 可选：扩展音源目录（与 voices\ 同结构）
-SIBLING_PRIVATE_DIR = os.path.join(os.path.dirname(ROOT), "ai-voice-private")
+EXTRA_ENV_VARS = ("AI_TTS_VOICES_DIRS",)  # 可选：扩展音源目录（与 voices\ 同结构），多个用 os.pathsep 分隔
 
 ALIASES = {"一二": "yier", "布布": "bubu"}
 SELF_ALIASES = ("我", "本人", "me", "myself")  # 指向登记表里 "self": true 的角色
@@ -71,14 +71,26 @@ def _looks_like_voices_root(d):
 
 
 def external_voice_roots():
-    """可选的扩展音源目录（与 voices\\ 同结构）；指向仓库根时自动下探 voices\\。"""
+    """可选的扩展音源目录（与 voices\\ 同结构）；指向仓库根时自动下探 voices\\。
+
+    来源：环境变量 AI_TTS_VOICES_DIRS + 同级目录中带 voices\\voices.json 的仓库（自动发现）。
+    """
     cands = []
-    for var in PRIVATE_ENV_VARS:
+    for var in EXTRA_ENV_VARS:
         for p in (os.environ.get(var, "") or "").split(os.pathsep):
             p = p.strip().strip('"')
             if p:
                 cands.append(os.path.expanduser(p))
-    cands.append(SIBLING_PRIVATE_DIR)
+    parent = os.path.dirname(ROOT)
+    try:
+        for name in sorted(os.listdir(parent)):
+            p = os.path.join(parent, name)
+            if os.path.normcase(os.path.abspath(p)) == os.path.normcase(os.path.abspath(ROOT)):
+                continue
+            if os.path.isdir(p) and os.path.isfile(os.path.join(p, "voices", "voices.json")):
+                cands.append(p)
+    except OSError:
+        pass
     out, seen = [], set()
     for c in cands:
         c = os.path.abspath(c)
@@ -230,8 +242,23 @@ def asr_ref_text(ref_path):
     return "".join(parts).strip() or None
 
 
+def _resolve_registry_weight(rel, base):
+    """voices.json 里可选 t2s_weights / vits_weights（相对所属仓库根或本仓库根）。"""
+    if not rel:
+        return ""
+    if os.path.isabs(rel):
+        return rel if os.path.isfile(rel) else ""
+    b = os.path.abspath(base or VOICES_DIR)
+    repo_root = os.path.dirname(b) if os.path.basename(b).lower() == "voices" else b
+    for root in (repo_root, ROOT):
+        cand = os.path.normpath(os.path.join(root, rel))
+        if os.path.isfile(cand):
+            return cand
+    return os.path.normpath(os.path.join(repo_root, rel))
+
+
 def find_voice(key, reg, alt="", ref_file=""):
-    """返回 dict(display, ref_abs, ref_rel_for_log, ref_text, source_note)。"""
+    """返回 dict(display, ref_abs, ref_rel_for_log, ref_text, source_note, t2s_weights, vits_weights)。"""
     if key in reg:
         v = reg[key]
         display = v.get("display_name", key)
@@ -247,7 +274,9 @@ def find_voice(key, reg, alt="", ref_file=""):
         if not os.path.exists(ref_abs):
             die(f"参考音不存在：{ref_abs}")
         return dict(key=key, display=display, ref=ref_abs, ref_show=ref_rel.replace("\\", "/"),
-                    ref_text=ref_text, note=note)
+                    ref_text=ref_text, note=note,
+                    t2s_weights=_resolve_registry_weight(v.get("t2s_weights", ""), base),
+                    vits_weights=_resolve_registry_weight(v.get("vits_weights", ""), base))
 
     # 未登记的新角色：voices\<key>\（或扩展音源目录）自动发现
     d = voice_dir_path(key)
@@ -298,7 +327,8 @@ def find_voice(key, reg, alt="", ref_file=""):
         if not ref_text:
             die(f"voices\\{key}\\ 没有参考文本：请在 voices\\{key}\\ 放一个 ref.txt（参考音里说的那句话，逐字一致）后重试")
         note += " · Whisper 自动转写"
-    return dict(key=key, display=key, ref=ref_abs, ref_show=f"{key}/{rf}", ref_text=ref_text, note=note)
+    return dict(key=key, display=key, ref=ref_abs, ref_show=f"{key}/{rf}", ref_text=ref_text, note=note,
+                t2s_weights="", vits_weights="")
 
 
 def parse_inline(s, reg):
@@ -398,6 +428,18 @@ def print_list(reg):
     print(f"别名：{alias_txt}；新角色：把参考音放进 voices\\<名字>\\ 即可（建议同目录放 ref.txt）")
 
 
+def _resolve_cli_weight(p):
+    if not p:
+        return ""
+    if os.path.isabs(p):
+        return p
+    for base in (os.getcwd(), ROOT):
+        cand = os.path.abspath(os.path.join(base, p))
+        if os.path.isfile(cand):
+            return cand
+    return os.path.abspath(os.path.join(os.getcwd(), p))
+
+
 def main():
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -406,15 +448,18 @@ def main():
         pass
 
     ap = argparse.ArgumentParser(
-        description="用某个角色的音源说一段话（GPT-SoVITS 零样本 · CPU）",
-        usage='say.cmd 一二 "你好，我是一二，下面……"  ｜  say.cmd "用一二的语音说：……"  ｜  say.cmd --list')
+        description="用某个角色的音源说一段话（GPT-SoVITS 零样本 · CPU / CUDA）",
+        usage='say.cmd 一二 "你好，我是一二，下面……"  ｜  say.cmd --list  ｜  python main.py say --device cuda 一二 "你好"')
     ap.add_argument("args", nargs="*", help='位置写法：<角色> <文本>，或一整句「用XX的语音说：……」')
     ap.add_argument("--voice", default="", help="角色：一二/yier · 布布/bubu · 或 voices\\ 下任意目录名")
     ap.add_argument("--text", default=None, help="要说的文本")
     ap.add_argument("--text-file", default=None, help="UTF-8 文本文件（.txt/.md）")
-    ap.add_argument("--name", default="", help="成品文件名（可不带 .wav）；默认 <角色>-cpu-<YYYYmmdd-HHMMSS>")
+    ap.add_argument("--name", default="", help="成品文件名（可不带 .wav）；默认 <角色>-<cpu|gpu>-<YYYYmmdd-HHMMSS>")
+    ap.add_argument("--device", default="cpu", help="cpu / cuda / gpu / auto / dml（默认 cpu；cuda 需先 setup_gpu）")
     ap.add_argument("--alt", default="", help="备选参考音（登记表 ref_alts 里的键，如 A2）")
     ap.add_argument("--ref-file", default="", help="新角色目录里有多个 wav 时指定用哪个（或覆盖登记表的参考音）")
+    ap.add_argument("--t2s-weights", default="", help="GPT(s1) 微调权重 .ckpt（也可在 voices.json 里登记 t2s_weights）")
+    ap.add_argument("--vits-weights", default="", help="SoVITS(s2) 微调权重 .pth（也可在 voices.json 里登记 vits_weights）")
     ap.add_argument("--seed", type=int, default=42, help="随机种子（默认 42）")
     ap.add_argument("--keep-raw", action="store_true", help="同时保留未归一化的原始输出 <name>.raw.wav")
     ap.add_argument("--list", action="store_true", help="列出可用角色后退出")
@@ -478,14 +523,38 @@ def main():
         info["ref"], info["ref_show"] = cand, f"{key}/{a.ref_file}"
         info["note"] = "命令指定 --ref-file"
 
+    device = (a.device or "cpu").strip().lower()
+    if device == "gpu":
+        device = "cuda"
+    if device == "auto":
+        try:
+            import torch
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        except Exception:
+            device = "cpu"
+    if device not in ("cpu", "cuda", "dml"):
+        die(f"不支持 --device {a.device!r}（可用：cpu / cuda / gpu / auto / dml）")
+
+    t2s_w = _resolve_cli_weight(a.t2s_weights) or (info.get("t2s_weights") or "")
+    vits_w = _resolve_cli_weight(a.vits_weights) or (info.get("vits_weights") or "")
+    if t2s_w and not os.path.isfile(t2s_w):
+        die(f"GPT 权重不存在：{t2s_w}")
+    if vits_w and not os.path.isfile(vits_w):
+        die(f"SoVITS 权重不存在：{vits_w}")
+    if bool(t2s_w) != bool(vits_w):
+        print("[say.py] 提示：只指定了 GPT/SoVITS 其中一个微调权重，另一端会用自带底模。", flush=True)
+
     outroot = output_root_for(key, reg)
     outdir = os.path.join(outroot, key)
-    name = a.name.strip() or f"{key}-cpu-{datetime.datetime.now():%Y%m%d-%H%M%S}"
+    dev_tag = {"cuda": "gpu", "dml": "dml"}.get(device, device)
+    name = a.name.strip() or f"{key}-{dev_tag}-{datetime.datetime.now():%Y%m%d-%H%M%S}"
     if not name.lower().endswith(".wav"):
         name += ".wav"
     dst = os.path.join(outdir, name)
 
-    print(f"[say.py] 角色={key}（{info['display']}）  音源={info['ref_show']}  [{info['note']}]  文本={len(text)} 字", flush=True)
+    print(f"[say.py] 角色={key}（{info['display']}）  音源={info['ref_show']}  [{info['note']}]  文本={len(text)} 字  设备={device}", flush=True)
+    if t2s_w or vits_w:
+        print(f"[say.py] 权重：GPT={t2s_w or '底模'}  SoVITS={vits_w or '底模'}", flush=True)
     if len(text) > 500:
         print(f"[say.py] 注意：文本 {len(text)} 字，较长（耗时明显变长）", flush=True)
 
@@ -520,12 +589,17 @@ def main():
         print("[say.py] 提示：系统 %TEMP% 不可写，临时文件改放仓库 tmp\\（已 gitignore，用完自动删）", flush=True)
     tmp = tempfile.mkdtemp(prefix=f"tts_say_{key}_", dir=tmp_root)
     cmd = [
-        sys.executable, BENCH, "--device", "cpu", "--tag", "say", "--runs", "1",
+        sys.executable, BENCH, "--device", device, "--tag", "say", "--runs", "1",
         "--outdir", tmp, "--ref", info["ref"], "--ref_text", info["ref_text"], "--text", text,
         "--seed", str(a.seed),
     ]
+    if t2s_w:
+        cmd += ["--t2s-weights", t2s_w]
+    if vits_w:
+        cmd += ["--vits-weights", vits_w]
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
-    print("[say.py] CPU 推理中……（7–9 秒文本约 45–100 s；15 秒约 90–330 s，视机器负载）", flush=True)
+    dev_label = {"cuda": "GPU"}.get(device, device.upper())
+    print(f"[say.py] {dev_label} 推理中……（CPU 上 7–9 秒文本约 45–100 s；GPU 上通常几秒内）", flush=True)
     p = subprocess.run(cmd, cwd=REPO, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if p.returncode != 0:
         tail = "\n".join((p.stdout or "").splitlines()[-15:] + (p.stderr or "").splitlines()[-15:])

@@ -1,11 +1,11 @@
-# 一键搭建 CPU 推理环境（GPT-SoVITS 官方源码 + .venv）——详见 docs/03-环境搭建与复现.md 与 README「📦 依赖与模型下载」
+# 一键搭建 CPU 推理环境（GPT-SoVITS 官方源码 + .venv）——详见 docs/01-CPU推理.md 与 README「依赖与模型下载」
 # 用法（在仓库根目录）：.\setup_cpu.ps1
 #   1) 缺 GPT-SoVITS\ 时：git clone 官方仓库并 checkout 到本机验证过的 commit（第三方源码不入库）
 #   2) 缺 GPT-SoVITS\.venv 时：建 Python 3.11 venv，装 torch 2.8.0+cpu（钉死）与依赖
 #   3) 已存在 .venv 则直接跳过（要重建先手动删掉 GPT-SoVITS\.venv）
 # 前置：git、Python 3.11、uv（https://docs.astral.sh/uv/）。日志写到 setup-cpu.log
 $ErrorActionPreference = 'Continue'
-$root = if ($PSScriptRoot) { $PSScriptRoot } else { 'E:\study_project\ai-tts' }
+$root = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
 $repo = Join-Path $root 'GPT-SoVITS'
 $log = Join-Path $root 'setup-cpu.log'
 $upstream = 'https://github.com/RVC-Boss/GPT-SoVITS.git'
