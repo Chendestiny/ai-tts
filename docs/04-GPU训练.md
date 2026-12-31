@@ -56,6 +56,10 @@ python main.py train --exp-name myvoice --device gpu --dry-run   # 只写配置�
 python main.py train --exp-name myvoice --device gpu             # 正式训练
 ```
 
+> **实测（2026-12-31，RTX 3080 Ti 12GB，32 条切片 / 166.26 s 真实人声）**：`prepare` 4 步共 ≈50 s；SoVITS 8 轮 ≈1 分钟（25 step/轮，权重 `myvoice_e1_s25.pth … e8_s200.pth`）；GPT 12 轮 69 s（24 batch）。整套 `prepare → train` ≈ 3 分钟（不含模型下载/转写）。微调后同一 100 字稿：原始 29.5–30.9 s（零样本 38.4 s），原始峰值 −5.5～−6.1 dBFS；**偶发整句漏字（同一 seed 可复现，换 seed 即可）**，每句都要 ASR 回听核对。
+
+> **云端准备（本机仓库只传了部分文件时）**：云端 `ai-tts` 目录需要 `main.py`、`scripts/`、`test/bench_tts.py`，以及 `transcribe` 用到的 `faster-whisper`（`pip install faster-whisper`，ModelScope 下不到 `s2Dv2ProPlus.pth` 时单独下到 `GPT-SoVITS/GPT_SoVITS/pretrained_models/v2Pro/`）。转写初稿错字/漏字多，32 段切片 ≠ 24 句原稿时按原稿拼音对齐回写同名 `.txt` 再 `prepare --force`。
+
 常用参数：
 
 | 参数 | 默认 | 说明 |
@@ -121,3 +125,6 @@ python main.py say --device cuda `
 | 训练 loss 异常 / 效果不像 | 先检查文本是否逐字对应、音频是否干净；数据太少；可先只训练 s2 或 s1 对比；reference 微调不等于零样本参考音 |
 | 声音有杂音/机械感 | 检查干音质量与采样率；看是否用了 `--is-half`（训练默认混合精度一般可接受）；换干净数据重训 |
 | 只想先跑通流程 | 先 `--dry-run`；再用 1–2 条数据 + `--epochs-s2 1 --epochs-s1 1 --stage s2` 做冒烟 |
+| `ModuleNotFoundError: No module named 'tools'` | `scripts/train.py` 启动子进程时没把 GPT-SoVITS 根目录加进 `PYTHONPATH`（2026-12-31 已修）；旧版可手动 `PYTHONPATH=<仓库>/GPT-SoVITS` 或直接 `cd GPT-SoVITS && python -s GPT_SoVITS/s2_train.py --config …` |
+| 训练到第一个 checkpoint 报 `FileNotFoundError: logs/<exp>/logs_s2_v2ProPlus/G_25.pth` | 上游 `s2_train/s1_train` 不会自建日志/权重输出目录（只有 webui 会建）。新版 `train.py` 已自动预建 4 个目录（`logs/<exp>/logs_s2_v2ProPlus`、`logs/<exp>/logs_s1_v2ProPlus`、`SoVITS_weights_v2ProPlus`、`GPT_weights_v2ProPlus`）；旧版手动 `mkdir -p` 这 4 个（相对 `GPT-SoVITS/`） |
+| 微调音色听起来和零样本/底模一模一样 | 权重路径没生效被静默回退成默认底模：`TTS_Config` 对不存在的 `t2s_weights_path`/`vits_weights_path` 只打印 `fall back to default …` 然后继续跑。`bench_tts.py` 里 `os.chdir(GPT-SoVITS)` 后用**相对 GPT-SoVITS 目录**的路径（`GPT_weights_v2ProPlus/xxx.ckpt`、`SoVITS_weights_v2ProPlus/xxx.pth`），不要带 `GPT-SoVITS/` 前缀；日志里要看到 `Loading Text2Semantic weights from …` |

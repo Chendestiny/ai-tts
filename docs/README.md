@@ -1,11 +1,13 @@
 # 文档索引
 
 > GPT-SoVITS v2ProPlus TTS 工具链：**GPU / CUDA 优先，CPU 兜底**；零样本合成 + v2ProPlus 微调。
+> 2027-01-01 起：**本人声音讲解/英文/情绪口播统一改用 MiniMax 云 API 复刻**（见 `08`）；本仓库 GPT-SoVITS 保留给萌系角色（一二/布布等）与离线/私有化备选。
 
 ## 按任务找文档
 
 | 我想…… | 看这篇 |
 |---|---|
+| **用云 API 复刻本人音色 / 不搭环境直接出讲解稿（当前推荐）** | [08-MiniMax音色复刻与T2A.md](./08-MiniMax音色复刻与T2A.md) |
 | 没有 NVIDIA 卡，跑通 CPU 推理 / 合成语音 | [01-CPU推理.md](./01-CPU推理.md) |
 | 有 NVIDIA 卡或 GPU 实例，跑 CUDA 推理（更快） | [02-GPU推理.md](./02-GPU推理.md) |
 | 用 CPU 做小数据训练验证 / 排错 | [03-CPU训练.md](./03-CPU训练.md) |

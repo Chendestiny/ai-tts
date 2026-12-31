@@ -92,6 +92,7 @@ def _run(cmd: list[str], env: dict, title: str) -> None:
     print(f"\n[train] === {title} ===\n[train] $ {' '.join(cmd)}", flush=True)
     e = dict(os.environ)
     e.update(env)
+    e["PYTHONPATH"] = REPO + (os.pathsep + e["PYTHONPATH"] if e.get("PYTHONPATH") else "")
     e["PYTHONIOENCODING"] = "utf-8"
     e["PYTHONUTF8"] = "1"
     e.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
@@ -225,6 +226,15 @@ def main() -> int:
         "_CUDA_VISIBLE_DEVICES": str(args.gpu) if use_cuda else "",
         "CUDA_VISIBLE_DEVICES": str(args.gpu) if use_cuda else "",
     }
+    # 上游 s2_train / s1_train 不会自建日志与权重输出目录（只有 webui 会建），
+    # 不预建的话训到第一个 checkpoint 就 FileNotFoundError（weights 则是 savee 静默失败）。
+    for _d in (
+        os.path.join(REPO, rel_exp, f"logs_s2_{args.version}"),
+        os.path.join(REPO, rel_exp, f"logs_s1_{args.version}"),
+        os.path.join(REPO, f"SoVITS_weights_{args.version}"),
+        os.path.join(REPO, f"GPT_weights_{args.version}"),
+    ):
+        os.makedirs(_d, exist_ok=True)
 
     # ---------- SoVITS (s2) ----------
     s2_cfg_path = os.path.join(exp_dir, "train_s2.json")
