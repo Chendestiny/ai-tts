@@ -130,7 +130,7 @@ ffmpeg -y -i out.wav -af "highpass=f=90,equalizer=f=260:t=q:w=1.0:g=-3,equalizer
 
 ## 7. 本项目落地位置
 
-- 复刻样本：私有仓 `ai-voice-private\raw\成长建议-B.m4a`（63.38 s）
-- 个人音色：`voice_id` 与全部实测记录见私有仓 `ai-voice-private\docs\voice-test-notes.md` §五（公开仓不写具体 voice_id）
-- 复用脚本：`ai-voice-private\tools\minimax\{minimax_api.py, run_t2a.ps1, analyze_wav.py}`
+- 复刻样本：私有仓 `ai-voice-private\tts\assets\raw\成长建议-B.m4a`（63.38 s）
+- 个人音色：`voice_id` 与全部实测记录见私有仓 `ai-voice-private\tts\docs\voice-test-notes.md` §五（公开仓不写具体 voice_id）
+- 复用脚本：`ai-voice-private\tts\tools\minimax\{minimax_api.py, run_t2a.ps1, analyze_wav.py}`
 - 账号分工：小D玩转AI（本人）= MiniMax；小D的二创日常（萌系角色）= c③ GPT-SoVITS / 本地 `say.cmd`

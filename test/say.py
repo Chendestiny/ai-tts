@@ -17,11 +17,13 @@
   1) voices\\voices.json 登记的角色（yier 一二 / bubu 布布）；
      另可选加载扩展音源目录（结构同 voices\\：voices.json + <角色>\\*.wav）：
      环境变量 AI_TTS_VOICES_DIRS（多个用系统分隔符隔开），或自动发现同级仓库里带
-     voices\\voices.json 的目录；不会把任何额外目录写进公开仓库；
+     tts\\assets\\work\\voices.json（旧布局 voices\\voices.json 也兼容）的目录；
+     不会把任何额外目录写进公开仓库；
   2) 没登记的新角色：直接把参考音丢进 voices\\<名字>\\ 就能用（单个 .wav，或名字带 ref 的，
      或 meta.json 的 reference.file；参考文本取 meta.json / 同目录 ref.txt / 自动 Whisper 转写）。
 音源只读 voices\\<角色>\\（或扩展音源目录的 <角色>\\）；成品默认写到所属仓库
-output\\<角色>\\<角色>-<cpu|gpu>-<YYYYmmdd-HHMMSS>.wav（或 --name 指定），
+output\\<角色>\\（扩展音源：若音源在 <域>\\assets\\work\\ 则写 <域>\\output\\<角色>\\）
+<角色>-<cpu|gpu>-<YYYYmmdd-HHMMSS>.wav（或 --name 指定），
 32 kHz 单声道 16bit、峰值归一化到 −1 dBFS。内部调用 test\\bench_tts.py。
 （临时目录优先 %TEMP%；不可写时退到项目根 tmp\\，已 gitignore）。
 """
@@ -71,9 +73,9 @@ def _looks_like_voices_root(d):
 
 
 def external_voice_roots():
-    """可选的扩展音源目录（与 voices\\ 同结构）；指向仓库根时自动下探 voices\\。
+    """可选的扩展音源目录（与 voices\\ 同结构）；指向仓库根时自动下探 tts\\assets\\work\\（或旧 voices\\）。
 
-    来源：环境变量 AI_TTS_VOICES_DIRS + 同级目录中带 voices\\voices.json 的仓库（自动发现）。
+    来源：环境变量 AI_TTS_VOICES_DIRS + 同级目录中带 tts\\assets\\work\\voices.json（或旧 voices\\voices.json）的仓库（自动发现）。
     """
     cands = []
     for var in EXTRA_ENV_VARS:
@@ -87,14 +89,21 @@ def external_voice_roots():
             p = os.path.join(parent, name)
             if os.path.normcase(os.path.abspath(p)) == os.path.normcase(os.path.abspath(ROOT)):
                 continue
-            if os.path.isdir(p) and os.path.isfile(os.path.join(p, "voices", "voices.json")):
+            if os.path.isdir(p) and any(
+                os.path.isfile(os.path.join(p, *rel, "voices.json"))
+                for rel in (("tts", "assets", "work"), ("voices",))
+            ):
                 cands.append(p)
     except OSError:
         pass
     out, seen = [], set()
     for c in cands:
         c = os.path.abspath(c)
-        for sub in (os.path.join(c, "voices"), c):  # 优先仓库根下的 voices\，再兼容直接指向 voices 目录
+        for sub in (
+            os.path.join(c, "tts", "assets", "work"),  # 新布局：<仓库>/tts/assets/work/
+            os.path.join(c, "voices"),                 # 旧布局：<仓库>/voices/
+            c,                                         # 直接指向 voices 目录（含 tts/assets/work 本身）
+        ):
             if _looks_like_voices_root(sub):
                 k = os.path.normcase(sub)
                 if k not in seen:
@@ -174,11 +183,19 @@ def voice_dir_path(key):
 
 
 def output_root_for(key, reg):
-    """成品根目录：公开角色写本仓库 output\\；扩展音源目录的角色写到其所属仓库的 output\\。"""
+    """成品根目录：公开角色写本仓库 output\\；扩展音源目录的角色写到其所属域仓库的 output\\。
+
+    新布局 <仓库>\\<域>\\assets\\work\\voices.json → <仓库>\\<域>\\output\\；
+    旧布局 <仓库>\\voices\\voices.json → <仓库>\\output\\。
+    """
     v = reg.get(key)
     base = v.get("_base") if isinstance(v, dict) else None
     if base and os.path.normcase(os.path.abspath(base)) != os.path.normcase(os.path.abspath(VOICES_DIR)):
         b = os.path.abspath(base)
+        parts = b.replace("\\", "/").rstrip("/").split("/")
+        if len(parts) >= 3 and parts[-2].lower() == "assets" and parts[-1].lower() in ("work", "voices"):
+            domain_root = os.path.dirname(os.path.dirname(b))  # <仓库>/<域>
+            return os.path.join(domain_root, "output")
         ext_root = os.path.dirname(b) if os.path.basename(b).lower() == "voices" else b
         return os.path.join(ext_root, "output")
     return os.path.join(ROOT, "output")
