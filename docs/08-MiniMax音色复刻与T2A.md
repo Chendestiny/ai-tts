@@ -1,7 +1,7 @@
 # 08 · MiniMax 音色复刻与 T2A（云 API）
 
 > 适用：**本人声音讲解 / 知识口播 / 需要英文或情绪表演 / 不想开 GPU**。
-> 本项目口径（2027-01-01）：**小迪本人声音统一用 MiniMax 复刻**；GPT-SoVITS 保留给一二/布布等萌系角色与离线场景。
+> 本项目口径（2027-01-01）：**小D本人声音统一用 MiniMax 复刻**；GPT-SoVITS 保留给一二/布布等萌系角色与离线场景。
 
 ## 1. 为什么本人音色改用 MiniMax
 
@@ -82,7 +82,7 @@ resp = requests.post(
     headers={**H, "Content-Type": "application/json"},
     json={
         "model": "speech-2.8-hd",
-        "text": "大家好，我是小迪。今天聊聊 AI 的三个新变化。",
+        "text": "大家好，我是小D。今天聊聊 AI 的三个新变化。",
         "stream": False,
         "voice_setting": {"voice_id": "myvoice20270101", "speed": 1.1, "vol": 1.0, "pitch": 0},
         "audio_setting": {"sample_rate": 32000, "bitrate": 128000, "format": "wav", "channel": 1},

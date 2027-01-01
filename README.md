@@ -24,7 +24,7 @@
 
 | 路线 | 需要 | 怎么跑 | 说明 |
 |---|---|---|---|
-| **云 API（本人声音优先）** | MiniMax API Key + 实名 | 按 [docs/08](docs/08-MiniMax音色复刻与T2A.md) 上传干音 → 复刻 → T2A | 2027-01-01 起**小迪本人声音/知识口播统一用 MiniMax 复刻**（`speech-2.8-hd`，3–4 s/30s 稿，SV 0.90，英文/情绪可用）；GPT-SoVITS 保留给萌系角色与离线 |
+| **云 API（本人声音优先）** | MiniMax API Key + 实名 | 按 [docs/08](docs/08-MiniMax音色复刻与T2A.md) 上传干音 → 复刻 → T2A | 2027-01-01 起**小D本人声音/知识口播统一用 MiniMax 复刻**（`speech-2.8-hd`，3–4 s/30s 稿，SV 0.90，英文/情绪可用）；GPT-SoVITS 保留给萌系角色与离线 |
 | **GPU / CUDA**（萌系/离线优先） | NVIDIA 显卡，或租用的 GPU 实例 | `.\setup_gpu.ps1` → `.\download_models.ps1` → `.\say.cmd --device cuda 一二 "你好"` | 实测 RTF≈1.1，见 [docs/02](docs/02-GPU推理.md) |
 | **CPU**（兜底） | 任意 CPU（含 AMD 显卡无 CUDA） | `.\setup_cpu.ps1` → `.\download_models.ps1` → `.\say.cmd 一二 "你好"` | 干净无伪影；RTF≈4.5–6.5，见 [docs/01](docs/01-CPU推理.md) |
 | DirectML（备用） | AMD 显卡 | `.\setup_dml.ps1`，然后 `bench_tts.py --device dml` | 真实干音有高频伪影，不作成品，见 [docs/06](docs/06-DirectML备用与排错.md) |
